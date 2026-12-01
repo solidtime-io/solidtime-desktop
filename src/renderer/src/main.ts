@@ -4,6 +4,7 @@ import './style.css'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import router from './router'
 import { setupQuerySync } from './utils/querySync'
+import { installDialogFocusRestore } from './utils/dialogFocusRestore'
 
 const app = createApp(App)
 
@@ -83,6 +84,8 @@ focusManager.setEventListener((handleFocus) => {
         window.removeEventListener('focus', () => handleFocus())
     }
 })
+
+installDialogFocusRestore()
 
 app.use(router)
 app.use(VueQueryPlugin, { queryClient })

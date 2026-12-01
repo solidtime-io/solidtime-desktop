@@ -8,7 +8,9 @@ test.describe('Navigation', () => {
     test('can navigate to the calendar page via sidebar', async ({ page }) => {
         // Sidebar buttons are icon-only in order: Time, Calendar, Statistics, Settings
         // Click the 2nd button (Calendar)
-        const sidebarButtons = page.locator('.w-14.border-r button, .w-14.border-r [role="button"]')
+        const sidebarButtons = page.locator(
+            '[data-testid="sidebar-navigation"] button, [data-testid="sidebar-navigation"] [role="button"]'
+        )
         await sidebarButtons.nth(1).click()
         await page.waitForTimeout(500)
 
@@ -17,7 +19,9 @@ test.describe('Navigation', () => {
 
     test('can navigate to the statistics page via sidebar', async ({ page }) => {
         // Click the 3rd button (Statistics)
-        const sidebarButtons = page.locator('.w-14.border-r button, .w-14.border-r [role="button"]')
+        const sidebarButtons = page.locator(
+            '[data-testid="sidebar-navigation"] button, [data-testid="sidebar-navigation"] [role="button"]'
+        )
         await sidebarButtons.nth(2).click()
         await page.waitForTimeout(500)
 
@@ -26,7 +30,9 @@ test.describe('Navigation', () => {
 
     test('can navigate to the settings page via sidebar', async ({ page }) => {
         // Click the 4th button (Settings)
-        const sidebarButtons = page.locator('.w-14.border-r button, .w-14.border-r [role="button"]')
+        const sidebarButtons = page.locator(
+            '[data-testid="sidebar-navigation"] button, [data-testid="sidebar-navigation"] [role="button"]'
+        )
         await sidebarButtons.nth(3).click()
         await page.waitForTimeout(500)
 
@@ -39,7 +45,9 @@ test.describe('Navigation', () => {
         await page.waitForTimeout(500)
 
         // Click the 1st button (Time)
-        const sidebarButtons = page.locator('.w-14.border-r button, .w-14.border-r [role="button"]')
+        const sidebarButtons = page.locator(
+            '[data-testid="sidebar-navigation"] button, [data-testid="sidebar-navigation"] [role="button"]'
+        )
         await sidebarButtons.nth(0).click()
         await page.waitForTimeout(500)
 

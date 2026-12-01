@@ -43,7 +43,7 @@ test.describe('Update flow', () => {
         expect(await getInstallOnQuit(electronApp)).toBe(true)
 
         // Before a download, the setting applies directly to the updater.
-        const sidebarButtons = page.locator('.w-14.border-r button')
+        const sidebarButtons = page.locator('[data-testid="sidebar-navigation"] button')
         await sidebarButtons.nth(3).click()
         await page.getByText('Install updates automatically when quitting').click()
         await expect.poll(() => getInstallOnQuit(electronApp)).toBe(false)
@@ -75,7 +75,7 @@ test.describe('Update flow', () => {
         expect(await getInstallOnQuit(electronApp)).toBe(true)
 
         // The settings page shows the ready update and its captured behavior.
-        const sidebarButtons = page.locator('.w-14.border-r button')
+        const sidebarButtons = page.locator('[data-testid="sidebar-navigation"] button')
         await sidebarButtons.nth(3).click()
         await expect(page.getByText('Update 9.9.9 ready')).toBeVisible()
         await expect(page.getByText('Restart & Update')).toBeVisible()
