@@ -30,6 +30,33 @@ export interface WindowActivityStats {
     count: number
 }
 
+export interface WindowActivityHistoryAppUsage {
+    appName: string
+    seconds: number
+}
+
+export interface WindowActivityHistoryDay {
+    /** Local calendar day in YYYY-MM-DD format. */
+    date: string
+    seconds: number
+    apps: WindowActivityHistoryAppUsage[]
+}
+
+export interface WindowActivityTimelineEntry {
+    /** UTC ISO start of the entry. */
+    start: string
+    /** UTC ISO wall-clock end of the entry. */
+    end: string
+    /** Active seconds for activities, idle seconds for idle entries. */
+    seconds: number
+    isIdle: boolean
+    /** True for the still-running activity; its end is the time of the query. */
+    isCurrent: boolean
+    appName: string | null
+    windowTitle: string | null
+    url: string | null
+}
+
 export interface XWinExtensionStatus {
     applicable: boolean
     currentDesktop: string
@@ -87,6 +114,14 @@ export interface IElectronAPI {
         settings: Partial<AppSettings>
     ) => Promise<{ success: boolean; data?: AppSettings; error?: string }>
     getWindowActivityStats: (startDate: string, endDate: string) => Promise<WindowActivityStats[]>
+    getWindowActivityHistory: (
+        startDate: string,
+        endDate: string
+    ) => Promise<WindowActivityHistoryDay[]>
+    getWindowActivityTimeline: (
+        startDate: string,
+        endDate: string
+    ) => Promise<WindowActivityTimelineEntry[]>
     getAppIcon: (appName: string) => Promise<string | null>
     getIcons: (names: string[]) => Promise<Record<string, string | null>>
     clearIconCache: () => Promise<{ success: boolean }>

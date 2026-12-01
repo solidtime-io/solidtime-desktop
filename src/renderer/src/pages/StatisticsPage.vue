@@ -17,12 +17,21 @@ import {
 import { useMyMemberships } from '../utils/myMemberships.ts'
 import {
     getWindowActivityStats,
+    getWindowActivityHistory,
+    getWindowActivityTimeline,
     useDeleteWindowActivitiesInRangeMutation,
 } from '../utils/windowActivities.ts'
 import { activityTrackingEnabled } from '../utils/settings.ts'
-import type { WindowActivityStats } from '../../../preload/interface'
+import type {
+    WindowActivityStats,
+    WindowActivityHistoryDay,
+    WindowActivityTimelineEntry,
+} from '../../../preload/interface'
 import StatisticsCard from '../components/StatisticsCard.vue'
+import ActivityHistoryChart from '../components/ActivityHistoryChart.vue'
+import ActivityHistoryTimeline from '../components/ActivityHistoryTimeline.vue'
 import { dayjs } from '../utils/dayjs.ts'
+import { formatSeconds } from '../utils/formatSeconds.ts'
 import { useAppIcons } from '../utils/appIcons.ts'
 import { EllipsisVerticalIcon, ArrowPathIcon, TrashIcon } from '@heroicons/vue/24/outline'
 
@@ -40,6 +49,8 @@ const { mutate: deleteWindowActivitiesInRange, isPending: isDeletingRange } =
 
 function handleRefresh() {
     refetch()
+    refetchHistory()
+    refetchTimeline()
 }
 
 function openDeleteRangeModal() {
@@ -88,8 +99,60 @@ const {
     },
 })
 
+// Fetch chronological per-day activity history for the same range
+const { data: windowActivityHistoryData, refetch: refetchHistory } = useQuery<
+    WindowActivityHistoryDay[]
+>({
+    queryKey: computed(() => [
+        'windowActivityHistory',
+        {
+            start: dateRange.value.start,
+            end: dateRange.value.end,
+        },
+    ]),
+    staleTime: 0,
+    enabled: computed(() => currentOrganizationLoaded.value && activityTrackingEnabled.value),
+    placeholderData: (previousData) => previousData,
+    queryFn: async () => {
+        try {
+            return await getWindowActivityHistory(dateRange.value.start, dateRange.value.end)
+        } catch (error) {
+            console.error('Failed to fetch window activity history:', error)
+            return []
+        }
+    },
+})
+
+// Fetch all window activities (timeline) for the same range
+const { data: windowActivityTimelineData, refetch: refetchTimeline } = useQuery<
+    WindowActivityTimelineEntry[]
+>({
+    queryKey: computed(() => [
+        'windowActivityTimeline',
+        {
+            start: dateRange.value.start,
+            end: dateRange.value.end,
+        },
+    ]),
+    staleTime: 0,
+    // Keeps the in-progress entry's duration current while the page is open
+    refetchInterval: 30_000,
+    enabled: computed(() => currentOrganizationLoaded.value && activityTrackingEnabled.value),
+    placeholderData: (previousData) => previousData,
+    queryFn: async () => {
+        try {
+            return await getWindowActivityTimeline(dateRange.value.start, dateRange.value.end)
+        } catch (error) {
+            console.error('Failed to fetch window activity timeline:', error)
+            return []
+        }
+    },
+})
+
 onActivated(() => {
     refetch()
+    refetchHistory()
+    refetchTimeline()
 })
 
 const windowActivityStats = computed(() => {
@@ -187,20 +250,38 @@ function extractDomainOrTitle(url: string | null, windowTitle: string | null): s
     return windowTitle || null
 }
 
-// Format seconds to human-readable time
-function formatSeconds(seconds: number): string {
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    const secs = seconds % 60
+// Zero-filled contiguous local-day sequence for the chart, merging fetched data
+const historyDays = computed<WindowActivityHistoryDay[]>(() => {
+    const fetchedByDate = new Map(
+        (windowActivityHistoryData.value ?? []).map((day) => [day.date, day])
+    )
 
-    if (hours > 0) {
-        return `${hours}h ${minutes}m ${secs}s`
-    } else if (minutes > 0) {
-        return `${minutes}m ${secs}s`
-    } else {
-        return `${secs}s`
+    const days: WindowActivityHistoryDay[] = []
+    let cursor = dayjs(start.value).startOf('day')
+    const last = dayjs(end.value).startOf('day')
+    while (cursor.isBefore(last) || cursor.isSame(last, 'day')) {
+        const date = cursor.format('YYYY-MM-DD')
+        const fetched = fetchedByDate.get(date)
+        days.push({
+            date,
+            seconds: fetched?.seconds ?? 0,
+            apps: fetched?.apps ?? [],
+        })
+        cursor = cursor.add(1, 'day')
     }
-}
+    return days
+})
+
+const historyHasActivity = computed(() => historyDays.value.some((day) => day.seconds > 0))
+
+const timelineActivities = computed(
+    () => (windowActivityTimelineData.value ?? []) as WindowActivityTimelineEntry[]
+)
+
+// History on the left, compact per-app breakdown on the right when both have data
+const showHistoryWithApps = computed(
+    () => timelineActivities.value.length > 0 && groupedByApp.value.length > 0
+)
 
 // Calculate total time
 const totalTime = computed(() => {
@@ -280,7 +361,7 @@ const totalTime = computed(() => {
 
                     <!-- Empty State -->
                     <div
-                        v-else-if="groupedByApp.length === 0"
+                        v-else-if="groupedByApp.length === 0 && !historyHasActivity"
                         class="flex items-center justify-center py-12">
                         <div class="text-center text-text-tertiary">
                             <p class="text-lg">No activity data available</p>
@@ -288,14 +369,44 @@ const totalTime = computed(() => {
                         </div>
                     </div>
 
-                    <!-- Activity Distribution by Application -->
-                    <Accordion v-else type="multiple" class="space-y-2.5">
-                        <StatisticsCard
-                            v-for="app in groupedByApp"
-                            :key="app.appName"
-                            :app="app"
-                            :icon="appIcons[app.appName] || null" />
-                    </Accordion>
+                    <template v-else>
+                        <!-- Chronological Activity Overview -->
+                        <ActivityHistoryChart
+                            v-if="historyHasActivity"
+                            class="mb-6"
+                            :days="historyDays" />
+
+                        <!-- History timeline and per-app breakdown side by side, half width each -->
+                        <div
+                            :class="
+                                showHistoryWithApps
+                                    ? 'md:grid md:grid-cols-2 md:gap-2.5 md:items-start'
+                                    : ''
+                            ">
+                            <ActivityHistoryTimeline
+                                v-if="timelineActivities.length > 0"
+                                class="mb-2.5 md:mb-0 min-w-0"
+                                :activities="timelineActivities" />
+
+                            <!-- Activity Distribution by Application -->
+                            <div
+                                v-if="groupedByApp.length > 0"
+                                class="rounded-lg border border-card-background-separator min-w-0"
+                                data-testid="statistics-apps">
+                                <h3 class="font-semibold text-text-primary text-sm px-3 pt-3 pb-2">
+                                    Applications
+                                </h3>
+                                <Accordion type="multiple">
+                                    <StatisticsCard
+                                        v-for="app in groupedByApp"
+                                        :key="app.appName"
+                                        :app="app"
+                                        :icon="appIcons[app.appName] || null"
+                                        compact />
+                                </Accordion>
+                            </div>
+                        </div>
+                    </template>
                 </div>
             </div>
         </template>

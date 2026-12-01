@@ -5,10 +5,53 @@ import { and, gte, lte, ne } from 'drizzle-orm'
 import { resetActivityStartTime, getCurrentActivity } from './activityTracker'
 import { getIdleIntervals } from './idlePeriods'
 import { aggregateActivityStats, type RawActivityRow } from './windowActivityStats'
+import { aggregateActivityHistory } from './windowActivityHistory'
+import { aggregateActivityTimeline } from './windowActivityTimeline'
 
 /** Normalizes timestamps for lexicographical comparison with stored UTC values. */
 function toUtcIso(dateString: string): string {
     return new Date(dateString).toISOString()
+}
+
+/**
+ * Loads all activity rows overlapping the epoch-ms range (clipping happens in
+ * the aggregation), excluding Unknown apps, plus the current in-progress one.
+ */
+async function fetchActivityRows(
+    rangeStartMs: number,
+    rangeEndMs: number
+): Promise<RawActivityRow[]> {
+    const rows: RawActivityRow[] = await db
+        .select({
+            timestamp: windowActivities.timestamp,
+            durationSeconds: windowActivities.durationSeconds,
+            appName: windowActivities.appName,
+            url: windowActivities.url,
+            windowTitle: windowActivities.windowTitle,
+        })
+        .from(windowActivities)
+        .where(
+            and(
+                gte(windowActivities.end, new Date(rangeStartMs).toISOString()),
+                lte(windowActivities.timestamp, new Date(rangeEndMs).toISOString()),
+                ne(windowActivities.appName, 'Unknown')
+            )
+        )
+
+    // Include the current in-progress activity.
+    const current = getCurrentActivity()
+    if (current) {
+        rows.push({
+            timestamp: current.timestamp,
+            durationSeconds: current.durationSeconds,
+            appName: current.appName,
+            url: current.url,
+            windowTitle: current.windowTitle,
+            isCurrent: true,
+        })
+    }
+
+    return rows
 }
 
 /**
@@ -66,38 +109,8 @@ export function registerWindowActivitiesHandlers() {
         try {
             const rangeStartMs = new Date(startDate).getTime()
             const rangeEndMs = new Date(endDate).getTime()
-            const rangeStartIso = new Date(rangeStartMs).toISOString()
-            const rangeEndIso = new Date(rangeEndMs).toISOString()
 
-            const rows: RawActivityRow[] = await db
-                .select({
-                    timestamp: windowActivities.timestamp,
-                    durationSeconds: windowActivities.durationSeconds,
-                    appName: windowActivities.appName,
-                    url: windowActivities.url,
-                    windowTitle: windowActivities.windowTitle,
-                })
-                .from(windowActivities)
-                .where(
-                    and(
-                        gte(windowActivities.end, rangeStartIso),
-                        lte(windowActivities.timestamp, rangeEndIso),
-                        ne(windowActivities.appName, 'Unknown')
-                    )
-                )
-
-            // Include the current in-progress activity.
-            const current = getCurrentActivity()
-            if (current) {
-                rows.push({
-                    timestamp: current.timestamp,
-                    durationSeconds: current.durationSeconds,
-                    appName: current.appName,
-                    url: current.url,
-                    windowTitle: current.windowTitle,
-                })
-            }
-
+            const rows = await fetchActivityRows(rangeStartMs, rangeEndMs)
             const idleIntervals = await getIdleIntervals(rangeStartMs, rangeEndMs)
 
             return aggregateActivityStats(rows, idleIntervals, rangeStartMs, rangeEndMs)
@@ -106,6 +119,44 @@ export function registerWindowActivitiesHandlers() {
             return []
         }
     })
+
+    // Get chronological per-day activity history with range clipping and idle time removed.
+    ipcMain.handle(
+        'getWindowActivityHistory',
+        async (_event, startDate: string, endDate: string) => {
+            try {
+                const rangeStartMs = new Date(startDate).getTime()
+                const rangeEndMs = new Date(endDate).getTime()
+
+                const rows = await fetchActivityRows(rangeStartMs, rangeEndMs)
+                const idleIntervals = await getIdleIntervals(rangeStartMs, rangeEndMs)
+
+                return aggregateActivityHistory(rows, idleIntervals, rangeStartMs, rangeEndMs)
+            } catch (error) {
+                console.error('Failed to get window activity history:', error)
+                return []
+            }
+        }
+    )
+
+    // Get chronological activity blocks for the history timeline.
+    ipcMain.handle(
+        'getWindowActivityTimeline',
+        async (_event, startDate: string, endDate: string) => {
+            try {
+                const rangeStartMs = new Date(startDate).getTime()
+                const rangeEndMs = new Date(endDate).getTime()
+
+                const rows = await fetchActivityRows(rangeStartMs, rangeEndMs)
+                const idleIntervals = await getIdleIntervals(rangeStartMs, rangeEndMs)
+
+                return aggregateActivityTimeline(rows, idleIntervals, rangeStartMs, rangeEndMs)
+            } catch (error) {
+                console.error('Failed to get window activity timeline:', error)
+                return []
+            }
+        }
+    )
 
     // Delete all window activities
     ipcMain.handle('deleteAllWindowActivities', async () => {
