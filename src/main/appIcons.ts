@@ -2,6 +2,7 @@ import { ipcMain, app, net, BrowserWindow } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { resolveLinuxAppIconDataUrl } from './activity/linuxAppIcon'
+import { downscaleIconDataUrl, downscaleIconPng } from './iconDownscale'
 
 // Lazy-load x-win module with detailed error reporting
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,7 +89,9 @@ async function getCachedIconAgeDays(appName: string): Promise<number | null> {
 /**
  * Remember an icon and write it to the disk cache if it is a PNG
  */
-async function saveIconToCache(appName: string, iconData: string): Promise<void> {
+async function saveIconToCache(appName: string, fullSizeIconData: string): Promise<void> {
+    // Icons are shown at 16-20px; keep them small in memory, on disk and over IPC
+    const iconData = downscaleIconDataUrl(fullSizeIconData)
     memoryCache.set(appName, iconData)
     if (!iconData.startsWith('data:image/png;base64,')) return
 
@@ -116,7 +119,14 @@ async function loadIconFromCache(appName: string): Promise<string | null> {
     if (cached) return cached
 
     try {
-        const buffer = await fs.readFile(getCachedIconPath(appName))
+        const iconPath = getCachedIconPath(appName)
+        let buffer: Buffer = await fs.readFile(iconPath)
+        // Icons cached before downscaling was added are full size; shrink and rewrite them once
+        const resized = downscaleIconPng(buffer)
+        if (resized) {
+            buffer = resized
+            await fs.writeFile(iconPath, resized).catch(() => {})
+        }
         const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`
         memoryCache.set(appName, dataUrl)
         return dataUrl
@@ -161,7 +171,7 @@ async function fetchIconForApp(appName: string): Promise<string | null> {
                 const iconInfo = matchingWindow.getIcon()
                 if (iconInfo && iconInfo.data) {
                     await saveIconToCache(appName, iconInfo.data)
-                    return iconInfo.data
+                    return memoryCache.get(appName) ?? iconInfo.data
                 }
             } catch (iconError) {
                 console.error(`Failed to extract icon for ${appName}:`, iconError)
@@ -271,7 +281,7 @@ async function getAppIcons(appNames: string[]): Promise<Record<string, string | 
                         const iconInfo = matchingWindow.getIcon()
                         if (iconInfo && iconInfo.data) {
                             await saveIconToCache(appName, iconInfo.data)
-                            icons[appName] = iconInfo.data
+                            icons[appName] = memoryCache.get(appName) ?? iconInfo.data
                         } else {
                             icons[appName] = null
                         }
