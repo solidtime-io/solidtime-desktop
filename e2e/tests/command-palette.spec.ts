@@ -81,9 +81,11 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         await page.keyboard.press('Control+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
         await page.keyboard.press('Escape')
-        await page.waitForTimeout(500)
 
-        expect((await activeElement(page)).placeholder).toBe('What are you working on?')
+        // The exit animation can stall for seconds on headless Linux, so poll
+        await expect.poll(async () => (await activeElement(page)).placeholder).toBe(
+            'What are you working on?'
+        )
     })
 
     test('does not refocus a stale trigger when the palette was opened with nothing focused', async ({
@@ -95,7 +97,7 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         await page.keyboard.press('Control+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
         await page.keyboard.press('Escape')
-        await page.waitForTimeout(500)
+        await expect(page.getByRole('dialog')).toHaveCount(0)
 
         // Click outside so nothing is focused, then open and close again
         await page.getByText('No timer running').click()
@@ -107,7 +109,7 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         await page.keyboard.type('dark')
         await page.waitForTimeout(300)
         await page.keyboard.press('Enter')
-        await page.waitForTimeout(500)
+        await expect(page.getByRole('dialog')).toHaveCount(0)
 
         expect((await activeElement(page)).tag).toBe('BODY')
     })
