@@ -8,7 +8,7 @@ on:
 jobs:
     e2e:
         runs-on: ubuntu-24.04
-        timeout-minutes: 15
+        timeout-minutes: 20
 
         steps:
             - name: 'Checkout code'
@@ -22,8 +22,8 @@ jobs:
             - name: 'Install npm dependencies'
               run: npm ci
 
-            - name: 'Install Playwright Electron dependencies'
-              run: npx playwright install --with-deps
+            - name: 'Install Electron system dependencies'
+              run: npx playwright install-deps chromium
 
             - name: 'Build Electron app'
               run: npx electron-vite build
