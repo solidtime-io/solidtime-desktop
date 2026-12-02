@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AccordionContent, AccordionItem, AccordionTrigger, Progress } from '@solidtime/ui'
+import { ref, watch } from 'vue'
 
 interface LabelItem {
     label: string | null
@@ -23,7 +24,16 @@ interface Props {
     compact?: boolean
 }
 
-withDefaults(defineProps<Props>(), { compact: false })
+const props = withDefaults(defineProps<Props>(), { compact: false })
+
+// Fall back to the letter placeholder when the icon data can't be decoded
+const iconFailed = ref(false)
+watch(
+    () => props.icon,
+    () => {
+        iconFailed.value = false
+    }
+)
 </script>
 
 <template>
@@ -45,12 +55,13 @@ withDefaults(defineProps<Props>(), { compact: false })
                         class="flex items-center flex-1 min-w-0"
                         :class="compact ? 'gap-2' : 'gap-3'">
                         <!-- App Icon -->
-                        <div v-if="icon" class="shrink-0">
+                        <div v-if="icon && !iconFailed" class="shrink-0">
                             <img
                                 :src="icon"
                                 :alt="app.appName"
                                 class="rounded"
-                                :class="compact ? 'w-6 h-6' : 'w-10 h-10'" />
+                                :class="compact ? 'w-6 h-6' : 'w-10 h-10'"
+                                @error="iconFailed = true" />
                         </div>
                         <div
                             v-else

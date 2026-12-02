@@ -59,6 +59,11 @@ if (process.contextIsolated || true) {
             getAppIcon: (appName: string) => ipcRenderer.invoke('getAppIcon', appName),
             getIcons: (names: string[]) => ipcRenderer.invoke('getIcons', names),
             clearIconCache: () => ipcRenderer.invoke('clearIconCache'),
+            onAppIconsChanged: (callback) => {
+                const listener = (_event, appNames) => callback(appNames)
+                ipcRenderer.on('appIconsChanged', listener)
+                return () => ipcRenderer.removeListener('appIconsChanged', listener)
+            },
             onIdleDialogResponse: (callback) => {
                 const listener = (_event, value) => callback(value)
                 ipcRenderer.on('idleDialogResponse', listener)
