@@ -1,0 +1,110 @@
+name: Linux protocol check (temporary)
+
+on:
+    push:
+        branches:
+            - feature/linux-protocol-check
+
+env:
+    RELEASE: v0.3.2
+    APP: /opt/solidtime/solidtime --no-sandbox
+
+jobs:
+    released-deb:
+        name: v0.3.2 deb on Ubuntu 24.04 (before fix)
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Install released deb
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  sudo apt-get update -q
+                  sudo apt-get install -y -q xvfb dbus-x11 xdg-utils desktop-file-utils
+                  dpkg -s xdg-utils | grep Version
+                  gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -p 'solidtime-amd64.deb'
+                  sudo apt-get install -y -q ./solidtime-amd64.deb
+                  grep MimeType /usr/share/applications/solidtime.desktop
+            - name: Scheme handler before first launch
+              run: |
+                  echo "scheme: $(xdg-mime query default x-scheme-handler/solidtime)"
+                  echo "text/html: $(xdg-mime query default text/html)"
+            - name: Launch app as GNOME session
+              run: |
+                  export XDG_CURRENT_DESKTOP=GNOME
+                  xvfb-run -a $APP > app.log 2>&1 &
+                  sleep 25
+                  pkill -f /opt/solidtime/solidtime || true
+                  sleep 3
+                  echo "scheme: $(xdg-mime query default x-scheme-handler/solidtime)"
+                  echo "text/html: $(xdg-mime query default text/html)"
+                  cat ~/.config/mimeapps.list || true
+
+    pr-deb:
+        name: PR build deb on Ubuntu 24.04 (after fix)
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - name: Build deb
+              run: |
+                  npm install
+                  npm run build
+                  npx electron-builder --linux deb --x64 --publish never
+            - name: Install PR deb
+              run: |
+                  sudo apt-get update -q
+                  sudo apt-get install -y -q xvfb dbus-x11 xdg-utils desktop-file-utils
+                  dpkg -s xdg-utils | grep Version
+                  sudo apt-get install -y -q ./dist/*.deb
+                  grep MimeType /usr/share/applications/solidtime.desktop
+                  grep solidtime /usr/share/applications/mimeinfo.cache
+            - name: Scheme handler on fresh install (app never launched)
+              run: |
+                  echo "scheme: $(xdg-mime query default x-scheme-handler/solidtime)"
+                  test "$(xdg-mime query default x-scheme-handler/solidtime)" = solidtime.desktop
+            - name: xdg-open routes solidtime:// to the app
+              run: |
+                  export DISPLAY=:99
+                  Xvfb :99 &
+                  sleep 2
+                  xdg-open 'solidtime://oauth/callback?code=ci-test' || true
+                  sleep 10
+                  pgrep -af solidtime | tee procs.txt
+                  grep -q 'solidtime://oauth/callback?code=ci-test' procs.txt
+                  pkill -f /opt/solidtime/solidtime || true
+                  sleep 3
+            - name: Launch app as GNOME session, then a second instance
+              run: |
+                  export XDG_CURRENT_DESKTOP=GNOME
+                  xvfb-run -a $APP > app.log 2>&1 &
+                  sleep 25
+                  echo '<p>hi</p>' > /tmp/test.html
+                  start=$(date +%s)
+                  timeout 60 xvfb-run -a $APP /tmp/test.html > second.log 2>&1; code=$?
+                  echo "second instance exit=$code after $(( $(date +%s) - start ))s"
+                  grep -i -E 'migration|EPIPE|error' second.log || echo "second instance logged no migrations/errors"
+                  pkill -f /opt/solidtime/solidtime || true
+                  sleep 3
+                  echo "scheme: $(xdg-mime query default x-scheme-handler/solidtime)"
+                  echo "text/html: $(xdg-mime query default text/html)"
+                  cat ~/.config/mimeapps.list 2>/dev/null || echo "no mimeapps.list written"
+                  test "$(xdg-mime query default text/html)" != solidtime.desktop
+
+    released-rpm:
+        name: v0.3.2 rpm on Fedora (registration only)
+        runs-on: ubuntu-24.04
+        container: fedora:latest
+        steps:
+            - name: Install released rpm
+              run: |
+                  dnf install -y -q xdg-utils desktop-file-utils
+                  rpm -q xdg-utils
+                  curl -sSLo solidtime.rpm "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE/solidtime-x86_64.rpm"
+                  dnf install -y -q ./solidtime.rpm
+                  grep MimeType /usr/share/applications/solidtime.desktop
+            - name: Scheme handler on fresh install (app never launched)
+              run: |
+                  echo "scheme: $(xdg-mime query default x-scheme-handler/solidtime)"
+                  test "$(xdg-mime query default x-scheme-handler/solidtime)" = solidtime.desktop
