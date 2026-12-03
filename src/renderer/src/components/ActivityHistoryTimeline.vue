@@ -11,6 +11,8 @@ import { useAppIcons } from '../utils/appIcons.ts'
 interface Props {
     /** All entries (activities and idle periods) in the range, ascending by start. */
     activities: WindowActivityTimelineEntry[]
+    /** Identifies the selected date range; pagination resets when it changes. */
+    rangeKey: string
 }
 
 const props = defineProps<Props>()
@@ -27,11 +29,20 @@ const visibleActivities = computed(() =>
     activityList.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE)
 )
 
-// A new date range replaces the list, so pagination restarts from the first page
+// A new date range restarts from the first page. The list itself changes on every
+// refetch while an activity is running, so it must not reset the page.
 watch(
-    () => props.activities,
+    () => props.rangeKey,
     () => {
         page.value = 1
+    }
+)
+
+// Stay on the last page that still exists when the list shrinks, e.g. after a delete
+watch(
+    () => activityList.value.length,
+    (total) => {
+        page.value = Math.min(page.value, Math.max(1, Math.ceil(total / PAGE_SIZE)))
     }
 )
 

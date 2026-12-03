@@ -135,8 +135,9 @@ const { data: windowActivityTimelineData, refetch: refetchTimeline } = useQuery<
         },
     ]),
     staleTime: 0,
-    // Keeps the in-progress entry's duration current while the page is open
-    refetchInterval: 30_000,
+    // Keeps the in-progress entry's duration current while the page is open; a range
+    // that ended in the past can't change, so it isn't reloaded
+    refetchInterval: () => (dayjs(dateRange.value.end).isAfter(dayjs()) ? 30_000 : false),
     enabled: computed(() => currentOrganizationLoaded.value && activityTrackingEnabled.value),
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
@@ -386,7 +387,8 @@ const totalTime = computed(() => {
                             <ActivityHistoryTimeline
                                 v-if="timelineActivities.length > 0"
                                 class="mb-2.5 md:mb-0 min-w-0"
-                                :activities="timelineActivities" />
+                                :activities="timelineActivities"
+                                :rangeKey="`${dateRange.start}|${dateRange.end}`" />
 
                             <!-- Activity Distribution by Application -->
                             <div

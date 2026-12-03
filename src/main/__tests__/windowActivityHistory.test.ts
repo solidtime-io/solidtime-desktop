@@ -171,4 +171,17 @@ describe('aggregateActivityHistory', () => {
         )
         expect(history).toEqual([])
     })
+
+    it('rounds once per app and day so fractional seconds of short activities add up', () => {
+        // Half-second offsets from idle leave 1.5s of activity per row
+        const rows = [0, 1, 2, 3].map((i) => row(at(23, 10, i), 2))
+        const idle = [0, 1, 2, 3].map((i) => ({
+            start: at(23, 10, i),
+            end: at(23, 10, i) + 500,
+        }))
+        const history = aggregateActivityHistory(rows, idle, RANGE_START, RANGE_END)
+        expect(history).toEqual([
+            { date: dayKey(at(23, 0)), seconds: 6, apps: [{ appName: 'Chrome', seconds: 6 }] },
+        ])
+    })
 })

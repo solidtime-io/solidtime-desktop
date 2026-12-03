@@ -251,6 +251,37 @@ test.describe('Statistics page - activity history', () => {
         )
     })
 
+    test('stays on the current page when the timeline refetches with new data', async ({
+        electronApp,
+        page,
+    }) => {
+        const data = buildSeedData()
+        await stubActivityHandlers(electronApp, data)
+        // Each call returns a fresh copy with the running entry one second longer,
+        // like the real handler while an activity is in progress
+        await electronApp.evaluate(({ ipcMain }, timeline) => {
+            let calls = 0
+            ipcMain.removeHandler('getWindowActivityTimeline')
+            ipcMain.handle('getWindowActivityTimeline', () => {
+                calls++
+                return timeline.map((entry) =>
+                    entry.isCurrent ? { ...entry, seconds: entry.seconds + calls } : entry
+                )
+            })
+        }, data.timeline)
+        await enableActivityTracking(page)
+        await openStatistics(page)
+
+        const timeline = page.getByTestId('activity-history-timeline')
+        await page.getByTestId('history-pagination').getByRole('button', { name: '2' }).click()
+        await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
+
+        await page.getByTestId('statistics-actions-button').click()
+        await page.getByTestId('refresh-button').click()
+        await page.waitForTimeout(500)
+        await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
+    })
+
     test('renders in dark mode', async ({ electronApp, page }) => {
         test.skip(!SCREENSHOT_DIR, 'Only needed when capturing screenshots')
         await stubActivityHandlers(electronApp, buildSeedData())

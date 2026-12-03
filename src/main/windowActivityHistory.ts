@@ -41,7 +41,9 @@ export function aggregateActivityHistory(
     rangeEndMs: number
 ): ActivityHistoryDay[] {
     const mergedIdlePeriods = mergeIntervals(idlePeriods)
-    const dayTotals = new Map<string, { seconds: number; apps: Map<string, number> }>()
+    // Milliseconds per day and app, rounded down to seconds only at the end so many
+    // short activities don't each lose their fraction (matches the per-app stats)
+    const dayTotals = new Map<string, Map<string, number>>()
 
     for (const activity of activities) {
         const start = Date.parse(activity.timestamp)
@@ -58,27 +60,29 @@ export function aggregateActivityHistory(
             const activeMs = chunkEnd - cursor - idleMs
             if (activeMs > 0) {
                 const date = localDayKey(cursor)
-                let day = dayTotals.get(date)
-                if (!day) {
-                    day = { seconds: 0, apps: new Map() }
-                    dayTotals.set(date, day)
+                let apps = dayTotals.get(date)
+                if (!apps) {
+                    apps = new Map()
+                    dayTotals.set(date, apps)
                 }
-                const seconds = Math.floor(activeMs / 1000)
-                day.seconds += seconds
-                day.apps.set(activity.appName, (day.apps.get(activity.appName) ?? 0) + seconds)
+                apps.set(activity.appName, (apps.get(activity.appName) ?? 0) + activeMs)
             }
             cursor = chunkEnd
         }
     }
 
     return Array.from(dayTotals.entries())
-        .map(([date, { seconds, apps }]) => ({
-            date,
-            seconds,
-            apps: Array.from(apps.entries())
-                .map(([appName, appSeconds]) => ({ appName, seconds: appSeconds }))
-                .sort((a, b) => b.seconds - a.seconds),
-        }))
+        .map(([date, appsMs]) => {
+            const apps = Array.from(appsMs.entries())
+                .map(([appName, ms]) => ({ appName, seconds: Math.floor(ms / 1000) }))
+                .filter((app) => app.seconds > 0)
+                .sort((a, b) => b.seconds - a.seconds)
+            return {
+                date,
+                seconds: apps.reduce((sum, app) => sum + app.seconds, 0),
+                apps,
+            }
+        })
         .filter((day) => day.seconds > 0)
         .sort((a, b) => a.date.localeCompare(b.date))
 }
