@@ -7,6 +7,7 @@ import type { WindowActivityTimelineEntry } from '../../../preload/interface'
 import { dayjs } from '../utils/dayjs.ts'
 import { formatSeconds } from '../utils/formatSeconds.ts'
 import { useAppIcons } from '../utils/appIcons.ts'
+import { formatActivityDateLabel } from '../utils/activityHistoryMetrics.ts'
 
 interface Props {
     /** All entries (activities and idle periods) in the range, ascending by start. */
@@ -27,6 +28,20 @@ const activityList = computed(() => [...props.activities].reverse())
 
 const visibleActivities = computed(() =>
     activityList.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE)
+)
+
+/** Account-timezone calendar day (YYYY-MM-DD) the entry starts on. */
+function entryDay(entry: WindowActivityTimelineEntry): string {
+    return time.getLocalizedDayJs(entry.start).format('YYYY-MM-DD')
+}
+
+// The ranges span several days, so a day heading starts every page and every new day
+const dayHeadings = computed(() =>
+    visibleActivities.value.map((entry, index) => {
+        const day = entryDay(entry)
+        const previous = visibleActivities.value[index - 1]
+        return index === 0 || entryDay(previous) !== day ? formatActivityDateLabel(day) : null
+    })
 )
 
 // A new date range restarts from the first page. The list itself changes on every
@@ -127,6 +142,15 @@ function isoDuration(totalSeconds: number): string {
                 v-for="(activity, index) in visibleActivities"
                 :key="`${index}-${activity.start}-${activity.isIdle}`"
                 class="contents">
+                <!-- Day heading across both columns where the day changes -->
+                <h4
+                    v-if="dayHeadings[index]"
+                    class="col-span-2 text-xs font-medium text-text-secondary pb-2"
+                    :class="index === 0 ? '' : 'pt-2'"
+                    data-testid="history-day">
+                    {{ dayHeadings[index] }}
+                </h4>
+
                 <!-- Start time above duration; the exact span with seconds is in the title.
                      <time> has no interval value, so start and duration each get their own. -->
                 <div
@@ -176,13 +200,13 @@ function isoDuration(totalSeconds: number): string {
                                 </span>
                             </div>
 
-                            <h4
+                            <h5
                                 class="flex-1 truncate text-sm font-medium"
                                 :class="
                                     activity.isIdle ? 'text-text-tertiary' : 'text-text-primary'
                                 ">
                                 {{ entryTitle(activity) }}
-                            </h4>
+                            </h5>
                         </div>
                         <p
                             v-if="entryAppLabel(activity)"

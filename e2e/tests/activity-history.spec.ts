@@ -213,7 +213,7 @@ test.describe('Statistics page - activity history', () => {
         const timeline = page.getByTestId('activity-history-timeline')
         await expect(timeline).toBeVisible()
         const newest = data.timeline[data.timeline.length - 1]
-        await expect(timeline.locator('h4').first()).toHaveText(newest.windowTitle as string)
+        await expect(timeline.locator('h5').first()).toHaveText(newest.windowTitle as string)
         await expect(timeline.locator('[data-current="true"]')).toHaveCount(1)
         await expect(timeline.getByText('Idle').first()).toBeVisible()
 
@@ -251,10 +251,25 @@ test.describe('Statistics page - activity history', () => {
         const timeline = page.getByTestId('activity-history-timeline')
         await expect(timeline.getByTestId('history-time')).toHaveCount(50)
 
+        // Every page starts with a day heading, and a page spanning several days has one per day
+        const dayHeading = /^[A-Z][a-z]+day, [A-Z][a-z]{2} \d{1,2}$/
+        await expect(timeline.locator('> div > *').first()).toHaveAttribute(
+            'data-testid',
+            'history-day'
+        )
+        expect(await timeline.getByTestId('history-day').count()).toBeGreaterThan(1)
+        for (const text of await timeline.getByTestId('history-day').allTextContents()) {
+            expect(text.trim()).toMatch(dayHeading)
+        }
+
         await page.getByTestId('history-pagination').getByRole('button', { name: '2' }).click()
         await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
+        await expect(timeline.locator('> div > *').first()).toHaveAttribute(
+            'data-testid',
+            'history-day'
+        )
         // The oldest entry is last on the final page
-        await expect(timeline.locator('h4').last()).toHaveText(
+        await expect(timeline.locator('h5').last()).toHaveText(
             data.timeline[0].windowTitle as string
         )
     })
@@ -300,6 +315,36 @@ test.describe('Statistics page - activity history', () => {
         await openStatistics(page)
         await expect(page.getByTestId('activity-history-chart')).toBeVisible()
         await saveScreenshot(page, 'statistics-dark')
+    })
+
+    test('shows the timeline when the range only has idle time', async ({ electronApp, page }) => {
+        const start = new Date()
+        start.setHours(start.getHours() - 2, 0, 0, 0)
+        const end = new Date(start.getTime() + 45 * 60_000)
+        await stubActivityHandlers(electronApp, {
+            timeline: [
+                {
+                    start: start.toISOString(),
+                    end: end.toISOString(),
+                    seconds: 45 * 60,
+                    isIdle: true,
+                    isCurrent: false,
+                    appName: null,
+                    windowTitle: null,
+                    url: null,
+                },
+            ],
+            history: [],
+            stats: [],
+        })
+        await enableActivityTracking(page)
+        await openStatistics(page)
+
+        const timeline = page.getByTestId('activity-history-timeline')
+        await expect(timeline).toBeVisible()
+        await expect(timeline.getByText('Idle')).toBeVisible()
+        await expect(page.getByText('No activity data available')).toHaveCount(0)
+        await expect(page.getByTestId('activity-history-chart')).toHaveCount(0)
     })
 
     test('shows the empty state when the range has no activity', async ({ electronApp, page }) => {

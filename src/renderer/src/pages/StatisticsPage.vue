@@ -362,7 +362,11 @@ const totalTime = computed(() => {
 
                     <!-- Empty State -->
                     <div
-                        v-else-if="groupedByApp.length === 0 && !historyHasActivity"
+                        v-else-if="
+                            groupedByApp.length === 0 &&
+                            !historyHasActivity &&
+                            timelineActivities.length === 0
+                        "
                         class="flex items-center justify-center py-12">
                         <div class="text-center text-text-tertiary">
                             <p class="text-lg">No activity data available</p>
