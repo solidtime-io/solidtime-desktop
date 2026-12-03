@@ -89,13 +89,13 @@ export function initializeMainWindow(icon: string) {
 }
 
 /**
- * In dev mode, open OAuth URLs in an inline BrowserWindow instead of the
- * system browser. This avoids the solidtime:// protocol handler which
- * doesn't reliably route back to the dev Electron process.
+ * Open OAuth URLs in an inline BrowserWindow instead of the system browser
+ * when the solidtime:// protocol handler can't route back to this process
+ * (dev mode, or installs without a registered handler such as the tar.gz).
  * The window intercepts the solidtime://oauth/callback redirect and
  * forwards it to the renderer as a deeplink.
  */
-function openDevAuthWindow(url: string, mainWindow: BrowserWindow): void {
+function openAuthWindow(url: string, mainWindow: BrowserWindow): void {
     const authWindow = new BrowserWindow({
         width: 800,
         height: 700,
@@ -158,10 +158,11 @@ export function registerMainWindowListeners(mainWindow: BrowserWindow) {
     })
 
     mainWindow.webContents.setWindowOpenHandler((details) => {
-        if (is.dev && details.url.includes('/oauth/authorize')) {
-            // In dev mode, handle OAuth in an inline window to avoid
-            // protocol handler issues with the solidtime:// scheme
-            openDevAuthWindow(details.url, mainWindow)
+        if (
+            details.url.includes('/oauth/authorize') &&
+            (is.dev || !app.isDefaultProtocolClient('solidtime'))
+        ) {
+            openAuthWindow(details.url, mainWindow)
         } else {
             shell.openExternal(details.url)
         }
