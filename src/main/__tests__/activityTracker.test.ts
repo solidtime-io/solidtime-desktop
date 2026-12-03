@@ -4,11 +4,15 @@ import type { WindowChangeHandler, WindowInfo } from '../activity/backend'
 const mocks = vi.hoisted(() => ({
     insertValues: vi.fn().mockResolvedValue(undefined),
     backendStart: vi.fn(),
+    captureAppIcon: vi.fn(),
 }))
 
 vi.mock('electron', () => ({
     ipcMain: { handle: vi.fn() },
     powerMonitor: { on: vi.fn() },
+}))
+vi.mock('../appIcons', () => ({
+    captureAppIcon: mocks.captureAppIcon,
 }))
 vi.mock('../db/client', () => ({
     db: { insert: () => ({ values: mocks.insertValues }) },
@@ -58,6 +62,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     mocks.insertValues.mockClear()
     mocks.backendStart.mockClear()
+    mocks.captureAppIcon.mockClear()
 })
 
 afterEach(async () => {
@@ -88,5 +93,18 @@ describe('handleWindowChange overlay guard', () => {
         const saved = mocks.insertValues.mock.calls[0][0]
         expect(saved.windowTitle).toBe('Doc')
         expect(saved.durationSeconds).toBe(10)
+    })
+})
+
+describe('handleWindowChange icon capture', () => {
+    it('captures the icon of each newly focused app', async () => {
+        vi.setSystemTime(new Date('2026-09-01T10:00:00Z'))
+        await initializeActivityTracker()
+        const onChange: WindowChangeHandler = mocks.backendStart.mock.calls[0][0]
+
+        onChange(makeWindow(1, 'Doc'))
+        await flush()
+
+        expect(mocks.captureAppIcon).toHaveBeenCalledWith('App')
     })
 })

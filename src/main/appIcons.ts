@@ -1,4 +1,4 @@
-import { ipcMain, app, net } from 'electron'
+import { ipcMain, app, net, BrowserWindow } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { resolveLinuxAppIconDataUrl } from './activity/linuxAppIcon'
@@ -25,15 +25,31 @@ async function loadXWinModule() {
     }
 }
 
-const ICON_CACHE_DIR = path.join(app.getPath('userData'), 'app-icons')
-const ICON_CACHE_EXPIRY_DAYS = 30 // Expire icons after 30 days
+// Cached icons are kept until a newer capture replaces them; apps are often not
+// running when their history is viewed, so an expired icon could not be refetched.
+const ICON_REFRESH_DAYS = 7
+// How long the tracker waits before trying to capture the same app's icon again
+const CAPTURE_RETRY_MS = 10 * 60 * 1000
+const FAVICON_TIMEOUT_MS = 3000
+const FAVICON_MISS_RETRY_MS = 24 * 60 * 60 * 1000
+const DAY_MS = 1000 * 60 * 60 * 24
+
+// Icons read or captured this session, including ones that can't be written to
+// the PNG disk cache (e.g. SVG icons on Linux)
+const memoryCache = new Map<string, string>()
+const lastCaptureAttempt = new Map<string, number>()
+const faviconMisses = new Map<string, number>()
+
+function getIconCacheDir(): string {
+    return path.join(app.getPath('userData'), 'app-icons')
+}
 
 /**
  * Ensure the icon cache directory exists
  */
 async function ensureIconCacheDir(): Promise<void> {
     try {
-        await fs.mkdir(ICON_CACHE_DIR, { recursive: true })
+        await fs.mkdir(getIconCacheDir(), { recursive: true })
     } catch (error) {
         console.error('Failed to create icon cache directory:', error)
     }
@@ -52,40 +68,33 @@ function getSafeFilename(appName: string): string {
  * Get the cached icon path for an app
  */
 function getCachedIconPath(appName: string): string {
-    return path.join(ICON_CACHE_DIR, getSafeFilename(appName))
+    return path.join(getIconCacheDir(), getSafeFilename(appName))
 }
 
 /**
- * Check if an icon is cached and not expired
+ * Age of the cached icon in days, 0 for icons captured this session, or null if
+ * there is none.
  */
-async function isIconCached(appName: string): Promise<boolean> {
+async function getCachedIconAgeDays(appName: string): Promise<number | null> {
+    if (memoryCache.has(appName)) return 0
     try {
-        const iconPath = getCachedIconPath(appName)
-        const stats = await fs.stat(iconPath)
-
-        // Check if the cached file is older than the expiry period
-        const ageInDays = (Date.now() - stats.mtimeMs) / (1000 * 60 * 60 * 24)
-        if (ageInDays > ICON_CACHE_EXPIRY_DAYS) {
-            // Icon is expired, delete it
-            await fs.unlink(iconPath).catch(() => {}) // Ignore errors
-            return false
-        }
-
-        return true
+        const stats = await fs.stat(getCachedIconPath(appName))
+        return (Date.now() - stats.mtimeMs) / DAY_MS
     } catch {
-        return false
+        return null
     }
 }
 
 /**
- * Save icon data to cache
+ * Remember an icon and write it to the disk cache if it is a PNG
  */
 async function saveIconToCache(appName: string, iconData: string): Promise<void> {
+    memoryCache.set(appName, iconData)
+    if (!iconData.startsWith('data:image/png;base64,')) return
+
     try {
         const iconPath = getCachedIconPath(appName)
-        // Extract base64 data from data URL
-        const base64Data = iconData.replace(/^data:image\/png;base64,/, '')
-        const buffer = Buffer.from(base64Data, 'base64')
+        const buffer = Buffer.from(iconData.replace(/^data:image\/png;base64,/, ''), 'base64')
 
         // Validate PNG signature (89 50 4E 47 0D 0A 1A 0A)
         const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -100,33 +109,28 @@ async function saveIconToCache(appName: string, iconData: string): Promise<void>
 }
 
 /**
- * Load icon from cache
+ * Load an icon from the memory or disk cache, or null if there is none
  */
 async function loadIconFromCache(appName: string): Promise<string | null> {
+    const cached = memoryCache.get(appName)
+    if (cached) return cached
+
     try {
-        const iconPath = getCachedIconPath(appName)
-        const buffer = await fs.readFile(iconPath)
-        const base64 = buffer.toString('base64')
-        return `data:image/png;base64,${base64}`
-    } catch (error) {
-        console.error('Failed to load icon from cache:', error)
+        const buffer = await fs.readFile(getCachedIconPath(appName))
+        const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`
+        memoryCache.set(appName, dataUrl)
+        return dataUrl
+    } catch {
         return null
     }
 }
 
 /**
  * Get app icon (from cache or fetch new)
- * Optimized to fetch all open windows once and process multiple apps
  */
 export async function getAppIcon(appName: string): Promise<string | null> {
     try {
-        // Check cache first
-        if (await isIconCached(appName)) {
-            return await loadIconFromCache(appName)
-        }
-
-        // If not cached and currently running, try to fetch
-        return await fetchIconForApp(appName)
+        return (await loadIconFromCache(appName)) ?? (await fetchIconForApp(appName))
     } catch (error) {
         console.error(`Failed to get icon for ${appName}:`, error)
         return null
@@ -156,7 +160,6 @@ async function fetchIconForApp(appName: string): Promise<string | null> {
             try {
                 const iconInfo = matchingWindow.getIcon()
                 if (iconInfo && iconInfo.data) {
-                    // Cache the icon
                     await saveIconToCache(appName, iconInfo.data)
                     return iconInfo.data
                 }
@@ -173,6 +176,41 @@ async function fetchIconForApp(appName: string): Promise<string | null> {
 }
 
 /**
+ * Tell renderers that icons became available so they can retry earlier misses
+ */
+function notifyIconsChanged(appNames: string[]): void {
+    for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+            window.webContents.send('appIconsChanged', appNames)
+        }
+    }
+}
+
+/**
+ * Capture the icon of an app while it is in use, so it is available later when
+ * the app may no longer be running. Called by the activity tracker on focus changes.
+ */
+export function captureAppIcon(appName: string): void {
+    if (!appName || appName === 'Unknown') return
+
+    const lastAttempt = lastCaptureAttempt.get(appName)
+    if (lastAttempt !== undefined && Date.now() - lastAttempt < CAPTURE_RETRY_MS) return
+    lastCaptureAttempt.set(appName, Date.now())
+
+    void (async () => {
+        const ageDays = await getCachedIconAgeDays(appName)
+        if (ageDays !== null && ageDays < ICON_REFRESH_DAYS) return
+
+        const icon = await fetchIconForApp(appName)
+        if (icon && ageDays === null) {
+            notifyIconsChanged([appName])
+        }
+    })().catch((error) => {
+        console.error(`Failed to capture icon for ${appName}:`, error)
+    })
+}
+
+/**
  * Get multiple app icons
  * Optimized to fetch all open windows once and process in batch
  */
@@ -181,13 +219,16 @@ async function getAppIcons(appNames: string[]): Promise<Record<string, string | 
     const appsNeedingFetch: string[] = []
 
     // First check cache for all apps
-    for (const appName of appNames) {
-        if (await isIconCached(appName)) {
-            icons[appName] = await loadIconFromCache(appName)
-        } else {
-            appsNeedingFetch.push(appName)
-        }
-    }
+    await Promise.all(
+        appNames.map(async (appName) => {
+            const cached = await loadIconFromCache(appName)
+            if (cached) {
+                icons[appName] = cached
+            } else {
+                appsNeedingFetch.push(appName)
+            }
+        })
+    )
 
     // If no apps need fetching, return cached results
     if (appsNeedingFetch.length === 0) {
@@ -274,13 +315,16 @@ async function fetchFavicon(domain: string): Promise<string | null> {
             headers: {
                 Accept: 'image/x-icon,image/png,image/*',
             },
+            signal: AbortSignal.timeout(FAVICON_TIMEOUT_MS),
         })
         if (!response.ok) return null
+
+        const contentType = response.headers.get('content-type') || 'image/x-icon'
+        if (!contentType.startsWith('image/')) return null
 
         const buffer = Buffer.from(await response.arrayBuffer())
         if (buffer.length === 0) return null
 
-        const contentType = response.headers.get('content-type') || 'image/x-icon'
         const base64 = buffer.toString('base64')
         return `data:${contentType};base64,${base64}`
     } catch (error) {
@@ -294,48 +338,45 @@ async function fetchFavicon(domain: string): Promise<string | null> {
  */
 async function getFavicon(domain: string): Promise<string | null> {
     const safeName = domain.replace(/[^a-z0-9.]/gi, '_').toLowerCase()
-    const cachePath = path.join(ICON_CACHE_DIR, `favicon_${safeName}.txt`)
+    const cachePath = path.join(getIconCacheDir(), `favicon_${safeName}.txt`)
 
-    // Check cache
     try {
-        const stats = await fs.stat(cachePath)
-        const ageInDays = (Date.now() - stats.mtimeMs) / (1000 * 60 * 60 * 24)
-        if (ageInDays <= ICON_CACHE_EXPIRY_DAYS) {
-            return await fs.readFile(cachePath, 'utf-8')
-        }
-        await fs.unlink(cachePath).catch(() => {})
+        return await fs.readFile(cachePath, 'utf-8')
     } catch {
         // Not cached
     }
 
+    const lastMiss = faviconMisses.get(domain)
+    if (lastMiss !== undefined && Date.now() - lastMiss < FAVICON_MISS_RETRY_MS) return null
+
     const iconData = await fetchFavicon(domain)
-    if (iconData) {
-        try {
-            await fs.writeFile(cachePath, iconData, 'utf-8')
-        } catch (error) {
-            console.error(`Failed to cache favicon for ${domain}:`, error)
-        }
+    if (!iconData) {
+        faviconMisses.set(domain, Date.now())
+        return null
+    }
+    try {
+        await fs.writeFile(cachePath, iconData, 'utf-8')
+    } catch (error) {
+        console.error(`Failed to cache favicon for ${domain}:`, error)
     }
     return iconData
 }
 
 /**
- * Get icons for a mixed list of app names and domains.
- * Domains get favicons, app names get native app icons.
+ * Get icons for a list of app names. Names that look like domains (e.g. "zoom.us")
+ * get their native app icon first and fall back to the site's favicon.
  */
 async function getIcons(names: string[]): Promise<Record<string, string | null>> {
-    const domains = names.filter(isDomain)
-    const appNames = names.filter((n) => !isDomain(n))
+    const icons = await getAppIcons(names)
 
-    const [faviconResults, appIconResults] = await Promise.all([
-        Promise.all(domains.map(async (domain) => [domain, await getFavicon(domain)] as const)),
-        appNames.length > 0 ? getAppIcons(appNames) : Promise.resolve({}),
-    ])
+    await Promise.all(
+        names
+            .filter((name) => !icons[name] && isDomain(name))
+            .map(async (domain) => {
+                icons[domain] = await getFavicon(domain)
+            })
+    )
 
-    const icons: Record<string, string | null> = { ...appIconResults }
-    for (const [domain, icon] of faviconResults) {
-        icons[domain] = icon
-    }
     return icons
 }
 
@@ -343,9 +384,12 @@ async function getIcons(names: string[]): Promise<Record<string, string | null>>
  * Clear icon cache
  */
 async function clearIconCache(): Promise<void> {
+    memoryCache.clear()
+    lastCaptureAttempt.clear()
+    faviconMisses.clear()
     try {
-        const files = await fs.readdir(ICON_CACHE_DIR)
-        await Promise.all(files.map((file) => fs.unlink(path.join(ICON_CACHE_DIR, file))))
+        const files = await fs.readdir(getIconCacheDir())
+        await Promise.all(files.map((file) => fs.unlink(path.join(getIconCacheDir(), file))))
     } catch (error) {
         console.error('Failed to clear icon cache:', error)
     }
@@ -367,7 +411,7 @@ export function registerAppIconHandlers(): void {
         return await getAppIcon(appName)
     })
 
-    // Get icons for mixed app names and domains
+    // Get icons for app names; domain-like names fall back to favicons
     ipcMain.handle('getIcons', async (_event, names: string[]) => {
         if (!Array.isArray(names) || names.length > 100) {
             throw new Error('Invalid names array')
