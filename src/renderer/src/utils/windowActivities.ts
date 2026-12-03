@@ -1,4 +1,8 @@
-import type { WindowActivityStats } from '../../../preload/interface'
+import type {
+    WindowActivityStats,
+    WindowActivityHistoryDay,
+    WindowActivityTimelineEntry,
+} from '../../../preload/interface'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 
 /**
@@ -17,12 +21,46 @@ export async function getWindowActivityStats(
     }
 }
 
+/**
+ * Get window activity history (aggregated by local calendar day) for a date range
+ */
+export async function getWindowActivityHistory(
+    startDate: string,
+    endDate: string
+): Promise<WindowActivityHistoryDay[]> {
+    try {
+        const history = await window.electronAPI.getWindowActivityHistory(startDate, endDate)
+        return history || []
+    } catch (error) {
+        console.error('Failed to get window activity history:', error)
+        return []
+    }
+}
+
+/**
+ * Get all window activities (one entry per activity) for a date range
+ */
+export async function getWindowActivityTimeline(
+    startDate: string,
+    endDate: string
+): Promise<WindowActivityTimelineEntry[]> {
+    try {
+        const activities = await window.electronAPI.getWindowActivityTimeline(startDate, endDate)
+        return activities || []
+    } catch (error) {
+        console.error('Failed to get window activity timeline:', error)
+        return []
+    }
+}
+
 export function useDeleteAllWindowActivitiesMutation() {
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: () => window.electronAPI.deleteAllWindowActivities(),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['windowActivityStats'] })
+            queryClient.invalidateQueries({ queryKey: ['windowActivityHistory'] })
+            queryClient.invalidateQueries({ queryKey: ['windowActivityTimeline'] })
         },
     })
 }
@@ -34,6 +72,8 @@ export function useDeleteWindowActivitiesInRangeMutation() {
             window.electronAPI.deleteWindowActivitiesInRange(start, end),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['windowActivityStats'] })
+            queryClient.invalidateQueries({ queryKey: ['windowActivityHistory'] })
+            queryClient.invalidateQueries({ queryKey: ['windowActivityTimeline'] })
         },
     })
 }

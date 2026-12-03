@@ -52,6 +52,10 @@ if (process.contextIsolated || true) {
             timerStateChanged: (running: boolean) => ipcRenderer.send('timerStateChanged', running),
             getWindowActivityStats: (startDate: string, endDate: string) =>
                 ipcRenderer.invoke('getWindowActivityStats', startDate, endDate),
+            getWindowActivityHistory: (startDate: string, endDate: string) =>
+                ipcRenderer.invoke('getWindowActivityHistory', startDate, endDate),
+            getWindowActivityTimeline: (startDate: string, endDate: string) =>
+                ipcRenderer.invoke('getWindowActivityTimeline', startDate, endDate),
             getAppIcon: (appName: string) => ipcRenderer.invoke('getAppIcon', appName),
             getIcons: (names: string[]) => ipcRenderer.invoke('getIcons', names),
             clearIconCache: () => ipcRenderer.invoke('clearIconCache'),

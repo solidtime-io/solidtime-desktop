@@ -8,6 +8,8 @@ export interface RawActivityRow {
     appName: string
     url: string | null
     windowTitle: string | null
+    /** True for the in-progress activity that has not been persisted yet. */
+    isCurrent?: boolean
 }
 
 export interface ActivityStat {
