@@ -1,5 +1,6 @@
 import { db } from './db/client'
 import { windowActivities, validateNewWindowActivity } from './db/schema'
+import { and, eq } from 'drizzle-orm'
 import { getAppSettings } from './settings'
 import { hasScreenRecordingPermission } from './permissions'
 import { ipcMain, powerMonitor } from 'electron'
@@ -19,12 +20,24 @@ let currentActivityStartTime: Date | null = null
 let trackingPaused = false
 let powerEventsRegistered = false
 
+/** Gaps up to this between same-window rows are focus flickers, not real breaks. */
+const MERGE_GAP_MS = 1000
+let lastSavedActivity: {
+    timestamp: string
+    startMs: number
+    exactEndMs: number
+    appName: string
+    windowTitle: string
+    url: string | null
+} | null = null
+
 /**
  * Resets the current activity start time to now.
  * Call this when window activity data is cleared so the next
  * recorded activity doesn't include time from before the clear.
  */
 export function resetActivityStartTime(): void {
+    lastSavedActivity = null
     if (currentActivityStartTime) {
         currentActivityStartTime = new Date()
         logger.debug('Activity start time reset')
@@ -288,15 +301,47 @@ async function saveWindowActivity(
             return
         }
 
+        const appName = windowInfo.info.name || windowInfo.info.execName || 'Unknown'
+        const windowTitle = windowInfo.title || 'Untitled'
+        const url = sanitizeUrl(windowInfo.url)
+
+        // A sub-second focus flicker to another window is dropped as 0s, which
+        // would otherwise leave the same window split into two rows.
+        const previous = lastSavedActivity
+        if (
+            previous &&
+            previous.appName === appName &&
+            previous.windowTitle === windowTitle &&
+            previous.url === url &&
+            startTime.getTime() >= previous.exactEndMs &&
+            startTime.getTime() - previous.exactEndMs <= MERGE_GAP_MS
+        ) {
+            const mergedSeconds = Math.floor((endTime.getTime() - previous.startMs) / 1000)
+            await db
+                .update(windowActivities)
+                .set({
+                    durationSeconds: mergedSeconds,
+                    end: new Date(previous.startMs + mergedSeconds * 1000).toISOString(),
+                })
+                .where(
+                    and(
+                        eq(windowActivities.timestamp, previous.timestamp),
+                        eq(windowActivities.appName, appName)
+                    )
+                )
+            previous.exactEndMs = endTime.getTime()
+            return
+        }
+
         const activity = {
             timestamp,
             // Derived from the floored duration so end - timestamp always
             // equals durationSeconds, matching the migration backfill.
             end: new Date(startTime.getTime() + durationSeconds * 1000).toISOString(),
             durationSeconds,
-            appName: windowInfo.info.name || windowInfo.info.execName || 'Unknown',
-            windowTitle: windowInfo.title || 'Untitled',
-            url: sanitizeUrl(windowInfo.url),
+            appName,
+            windowTitle,
+            url,
             processId: windowInfo.info.processId || null,
         }
 
@@ -304,6 +349,14 @@ async function saveWindowActivity(
         validateNewWindowActivity(activity)
 
         await db.insert(windowActivities).values(activity)
+        lastSavedActivity = {
+            timestamp,
+            startMs: startTime.getTime(),
+            exactEndMs: endTime.getTime(),
+            appName,
+            windowTitle,
+            url,
+        }
 
         logger.debug(
             `Saved window activity: ${activity.appName} - ${activity.windowTitle} (${durationSeconds}s)`
@@ -388,6 +441,7 @@ export async function stopActivityTracking(): Promise<void> {
 
     lastWindowInfo = null
     currentActivityStartTime = null
+    lastSavedActivity = null
     trackingPaused = false
 
     logger.info('Activity tracking stopped')
