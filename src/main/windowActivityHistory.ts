@@ -1,5 +1,6 @@
 /** Aggregates window activity into a chronological per-day history, excluding recorded idle time. */
 
+import dayjs from 'dayjs'
 import { mergeIntervals, overlapWithIntervals, type Interval } from './intervals'
 import type { RawActivityRow } from './windowActivityStats'
 
@@ -13,20 +14,6 @@ export interface ActivityHistoryDay {
     date: string
     seconds: number
     apps: ActivityHistoryAppUsage[]
-}
-
-/** Local calendar day key (YYYY-MM-DD) of the given epoch ms. */
-function localDayKey(ms: number): string {
-    const date = new Date(ms)
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${date.getFullYear()}-${month}-${day}`
-}
-
-/** Epoch ms of the start of the local day following the local day containing ms. */
-function nextLocalDayStart(ms: number): number {
-    const date = new Date(ms)
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime()
 }
 
 /**
@@ -55,11 +42,14 @@ export function aggregateActivityHistory(
 
         let cursor = clippedStart
         while (cursor < clippedEnd) {
-            const chunkEnd = Math.min(clippedEnd, nextLocalDayStart(cursor))
+            const chunkEnd = Math.min(
+                clippedEnd,
+                dayjs(cursor).startOf('day').add(1, 'day').valueOf()
+            )
             const idleMs = overlapWithIntervals(mergedIdlePeriods, cursor, chunkEnd)
             const activeMs = chunkEnd - cursor - idleMs
             if (activeMs > 0) {
-                const date = localDayKey(cursor)
+                const date = dayjs(cursor).format('YYYY-MM-DD')
                 let apps = dayTotals.get(date)
                 if (!apps) {
                     apps = new Map()

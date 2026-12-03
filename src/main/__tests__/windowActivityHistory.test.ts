@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import dayjs from 'dayjs'
 import { aggregateActivityHistory } from '../windowActivityHistory'
 import type { RawActivityRow } from '../windowActivityStats'
 import type { Interval } from '../intervals'
@@ -10,10 +11,7 @@ function at(dayOfMonth: number, hour: number, minute = 0): number {
 }
 
 function dayKey(ms: number): string {
-    const date = new Date(ms)
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${date.getFullYear()}-${month}-${day}`
+    return dayjs(ms).format('YYYY-MM-DD')
 }
 
 function row(timestampMs: number, durationSeconds: number, appName = 'Chrome'): RawActivityRow {

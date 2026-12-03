@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type ComputedRef } from 'vue'
-import { Pagination } from '@solidtime/ui'
+import { Pagination, time } from '@solidtime/ui'
 import { ArrowTopRightOnSquareIcon, MoonIcon } from '@heroicons/vue/24/outline'
 import type { Organization } from '@solidtime/api'
 import type { WindowActivityTimelineEntry } from '../../../preload/interface'
@@ -96,33 +96,24 @@ function entryAppLabel(entry: WindowActivityTimelineEntry): string | null {
 
 // Provided by App.vue; the organization's time format decides between 12h and 24h clocks
 const organization = inject<ComputedRef<Organization | undefined>>('organization')
-const uses12HourClock = computed(() => organization?.value?.time_format === '12-hours')
-
-const clockFormat = computed(() => (uses12HourClock.value ? 'h:mm A' : 'HH:mm'))
-const preciseClockFormat = computed(() => (uses12HourClock.value ? 'h:mm:ss A' : 'HH:mm:ss'))
+const timeFormat = computed(() => organization?.value?.time_format)
 
 /** Start of the entry in the organization's clock format, without seconds. */
 function formatStartTime(entry: WindowActivityTimelineEntry): string {
-    return dayjs(entry.start).format(clockFormat.value)
+    return time.formatTime(entry.start, timeFormat.value)
 }
 
 /** Full span with seconds for the hover title, e.g. "12:01:03 PM – 12:05:12 PM (4m 9s)". */
 function formatTimeSpan(entry: WindowActivityTimelineEntry): string {
-    const start = dayjs(entry.start).format(preciseClockFormat.value)
-    const end = entry.isCurrent ? 'now' : dayjs(entry.end).format(preciseClockFormat.value)
+    const format = timeFormat.value === '12-hours' ? 'hh:mm:ss A' : 'HH:mm:ss'
+    const start = time.getLocalizedDayJs(entry.start).format(format)
+    const end = entry.isCurrent ? 'now' : time.getLocalizedDayJs(entry.end).format(format)
     return `${start} – ${end} (${formatSeconds(entry.seconds)})`
 }
 
 /** ISO 8601 duration for the datetime attribute of a <time> element, e.g. PT4M9S. */
 function isoDuration(totalSeconds: number): string {
-    const hours = Math.floor(totalSeconds / 3600)
-    const minutes = Math.floor((totalSeconds % 3600) / 60)
-    const seconds = totalSeconds % 60
-    let out = 'PT'
-    if (hours > 0) out += `${hours}H`
-    if (minutes > 0) out += `${minutes}M`
-    if (seconds > 0 || out === 'PT') out += `${seconds}S`
-    return out
+    return dayjs.duration(totalSeconds, 'seconds').toISOString()
 }
 </script>
 

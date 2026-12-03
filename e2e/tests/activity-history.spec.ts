@@ -217,6 +217,14 @@ test.describe('Statistics page - activity history', () => {
         await expect(timeline.locator('[data-current="true"]')).toHaveCount(1)
         await expect(timeline.getByText('Idle').first()).toBeVisible()
 
+        // Start time in the organization's clock format, duration as ISO 8601 for <time>
+        const firstTimes = timeline.getByTestId('history-time').first().locator('time')
+        await expect(firstTimes.first()).toHaveText(/^\d{1,2}:\d{2}( [AP]M)?$/)
+        await expect(firstTimes.nth(1)).toHaveAttribute(
+            'datetime',
+            /^P(\d+D)?(T(\d+H)?(\d+M)?(\d+S)?)?$/
+        )
+
         // Web entries link out; desktop apps do not
         await expect(timeline.getByTestId('history-open-url').first()).toHaveAttribute(
             'href',
