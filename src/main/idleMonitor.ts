@@ -1,8 +1,8 @@
 import { app, powerMonitor, ipcMain, dialog } from 'electron'
 import { getMainWindow } from './mainWindow'
 import { disableInstallOnQuit } from './autoUpdater'
-import { db } from './db/client'
-import { activityPeriods, validateNewActivityPeriod } from './db/schema'
+import { validateNewActivityPeriod } from './db/schema'
+import { saveMergedActivityPeriod } from './activityPeriodWriter'
 import { getAppSettings } from './settings'
 import { pauseActivityTracking, resumeActivityTracking } from './activityTracker'
 
@@ -281,7 +281,7 @@ async function saveActivityPeriod(start: string, end: string, isIdlePeriod: bool
         // Validate the period before insertion
         validateNewActivityPeriod(newPeriod)
 
-        await db.insert(activityPeriods).values(newPeriod)
+        saveMergedActivityPeriod(newPeriod)
         console.log(`Saved ${isIdlePeriod ? 'idle' : 'active'} period: ${start} to ${end}`)
     } catch (error) {
         console.error('Failed to save activity period:', error)
