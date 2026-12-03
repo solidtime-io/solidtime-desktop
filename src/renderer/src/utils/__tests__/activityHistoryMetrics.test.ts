@@ -37,7 +37,7 @@ describe('useActivityHistoryMetrics', () => {
         const days = ref([day('2026-09-07', 0), day('2026-09-08', 0)])
         const { axisLabels } = useActivityHistoryMetrics(days)
 
-        expect(axisLabels.value).toEqual(['Mo', 'Tu'])
+        expect(axisLabels.value).toEqual(['Mon', 'Tue'])
     })
 
     it('labels only the 1st and 15th of each month for longer ranges', () => {

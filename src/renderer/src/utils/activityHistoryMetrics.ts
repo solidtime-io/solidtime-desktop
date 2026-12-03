@@ -32,7 +32,7 @@ export function useActivityHistoryMetrics(days: Ref<WindowActivityHistoryDay[]>)
         days.value.map((day) => {
             const date = dayjs(day.date)
             if (showWeekdayLabels.value) {
-                return date.format('dd')
+                return date.format('ddd')
             }
             const dayOfMonth = date.date()
             return dayOfMonth === 1 || dayOfMonth === 15 ? date.format('MMM D') : null
