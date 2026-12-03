@@ -183,7 +183,7 @@ async function openStatistics(page: Page) {
 
 async function saveScreenshot(page: Page, name: string) {
     if (!SCREENSHOT_DIR) return
-    // Let ECharts finish its entry animation
+    // Let app icon colors resolve before capturing
     await page.waitForTimeout(1200)
     await page.screenshot({ path: `${SCREENSHOT_DIR}/${name}.png`, fullPage: true })
 }
@@ -198,8 +198,18 @@ test.describe('Statistics page - activity history', () => {
         await enableActivityTracking(page)
         await openStatistics(page)
 
-        await expect(page.getByTestId('activity-history-chart')).toBeVisible()
-        await expect(page.getByTestId('activity-history-chart').locator('svg')).toBeVisible()
+        // One column per day of the default 8-day range; hovering a day shows its breakdown
+        const chart = page.getByTestId('activity-history-chart')
+        await expect(chart).toBeVisible()
+        const columns = chart.getByTestId('activity-history-day')
+        await expect(columns).toHaveCount(8)
+        const today = data.history[data.history.length - 1]
+        await columns.last().hover()
+        const tooltip = page.getByTestId('activity-history-tooltip')
+        await expect(tooltip).toBeVisible()
+        await expect(tooltip).toContainText(today.apps[0].appName)
+        await saveScreenshot(page, 'statistics-tooltip')
+        await page.mouse.move(0, 0)
 
         const metrics = page.getByTestId('activity-history-metrics')
         const totalSeconds = data.history.reduce((sum, day) => sum + day.seconds, 0)
