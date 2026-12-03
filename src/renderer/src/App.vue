@@ -192,15 +192,13 @@ whenever(cmdComma, () => {
     }
 })
 
-const cmdK = keys['Cmd+K']
-const ctrlK = keys['Ctrl+K']
-function toggleCommandPaletteIfLoggedIn() {
+// Cmd+K on macOS only: there Ctrl+K deletes to the end of the line in text fields
+const commandPaletteShortcut = isMac ? '⌘K' : 'Ctrl+K'
+whenever(keys[isMac ? 'Cmd+K' : 'Ctrl+K'], () => {
     if (isLoggedIn.value && isMeLoaded.value) {
         toggleCommandPalette()
     }
-}
-whenever(cmdK, toggleCommandPaletteIfLoggedIn)
-whenever(ctrlK, toggleCommandPaletteIfLoggedIn)
+})
 
 function onConnectionErrorLogout() {
     logout(queryClient)
@@ -236,7 +234,7 @@ async function retryMe() {
                         variant="ghost"
                         size="icon"
                         data-testid="command_palette_button"
-                        title="Command palette (Ctrl+K)"
+                        :title="`Command palette (${commandPaletteShortcut})`"
                         class="h-7 w-7 text-text-tertiary"
                         @click="openCommandPalette">
                         <MagnifyingGlassIcon class="w-4 h-4"></MagnifyingGlassIcon>

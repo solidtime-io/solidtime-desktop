@@ -1,8 +1,8 @@
 import { test, expect } from '../fixtures/electron-test'
 
 test.describe('Command palette', () => {
-    test('opens with Ctrl+K and navigates to the selected page', async ({ page }) => {
-        await page.keyboard.press('Control+k')
+    test('opens with Cmd/Ctrl+K and navigates to the selected page', async ({ page }) => {
+        await page.keyboard.press('ControlOrMeta+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
 
         await page.keyboard.type('go to calendar')
@@ -27,7 +27,7 @@ test.describe('Command palette', () => {
         const startRequest = page.waitForRequest(
             (req) => req.url().includes('/time-entries') && req.method() === 'POST'
         )
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await page.keyboard.type('start timer')
         await page.keyboard.press('Enter')
         await startRequest
@@ -35,7 +35,7 @@ test.describe('Command palette', () => {
         await expect(page.getByText(/no timer running/i)).not.toBeVisible()
 
         // Only the matching timer command is offered while the timer runs
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await page.keyboard.type('timer')
         await expect(page.getByRole('option', { name: 'Start Timer' })).toHaveCount(0)
 
@@ -50,12 +50,12 @@ test.describe('Command palette', () => {
     })
 
     test('switches the theme', async ({ page }) => {
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await page.keyboard.type('dark theme')
         await page.keyboard.press('Enter')
         await expect(page.locator('html')).toHaveClass(/dark/)
 
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await page.keyboard.type('light theme')
         await page.keyboard.press('Enter')
         await expect(page.locator('html')).not.toHaveClass(/dark/)
@@ -78,7 +78,7 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         const description = page.getByPlaceholder('What are you working on?').first()
         await description.click()
 
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
         await page.keyboard.press('Escape')
 
@@ -94,7 +94,7 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         // First open from the description input: reka-ui stores it as trigger element
         const description = page.getByPlaceholder('What are you working on?').first()
         await description.click()
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -104,7 +104,7 @@ test.describe('Dialog focus restore after closing the command palette', () => {
         await page.waitForTimeout(200)
         expect((await activeElement(page)).tag).toBe('BODY')
 
-        await page.keyboard.press('Control+k')
+        await page.keyboard.press('ControlOrMeta+k')
         await expect(page.getByPlaceholder('Type a command or search...')).toBeVisible()
         await page.keyboard.type('dark')
         await page.waitForTimeout(300)
