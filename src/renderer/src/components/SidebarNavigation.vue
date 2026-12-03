@@ -54,8 +54,16 @@ function isActive(path: string) {
     return currentPath.value === path
 }
 
-function navigateTo(path: string) {
+function navigateTo(path: string, event?: MouseEvent) {
     router.push(path)
+    // A pointer click leaves the button focused. Unlike the web app, where the
+    // sidebar is re-rendered on every page visit, this sidebar persists, so a
+    // dialog (command palette, modal) opened later would restore focus to this
+    // stale button on close and show its focus ring and tooltip. Keyboard
+    // activation (event.detail === 0) keeps focus for accessibility.
+    if (event?.detail && event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.blur()
+    }
 }
 
 function installUpdate() {
@@ -78,17 +86,18 @@ const updatePreferenceChanged = computed(
 <template>
     <TooltipProvider :ignoreNonKeyboardFocus="true">
         <div
-            class="w-14 bg-background border-r border-border-primary flex flex-col items-center py-3">
+            class="w-12 bg-background border-r border-border-primary flex flex-col items-center py-3"
+            data-testid="sidebar-navigation">
             <Tooltip v-for="item in navItems" :key="item.path">
                 <TooltipTrigger asChild>
                     <Button
                         variant="ghost"
                         :class="[
-                            'transition-colors text-text-tertiary w-11 h-11 [&_svg]:size-5',
+                            'transition-colors text-text-tertiary w-9 h-9 [&_svg]:size-5',
                             isActive(item.path) &&
                                 'text-text-primary shadow-xs bg-quaternary hover:!bg-quaternary',
                         ]"
-                        @click="navigateTo(item.path)">
+                        @click="navigateTo(item.path, $event)">
                         <component :is="item.icon" class="w-16 h-16"></component>
                     </Button>
                 </TooltipTrigger>
@@ -101,7 +110,7 @@ const updatePreferenceChanged = computed(
                     <Button
                         variant="ghost"
                         data-testid="sidebar-update-button"
-                        class="relative mt-auto transition-colors text-text-tertiary w-11 h-11 [&_svg]:size-5">
+                        class="relative mt-auto transition-colors text-text-tertiary w-9 h-9 [&_svg]:size-5">
                         <ArrowDownTrayIcon class="w-16 h-16"></ArrowDownTrayIcon>
                         <span
                             data-testid="update-ready-dot"

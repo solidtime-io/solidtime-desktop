@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { PrimaryButton, SecondaryButton, time } from '@solidtime/ui'
-import { Cog6ToothIcon } from '@heroicons/vue/16/solid'
+import { Button, CommandPalette, PrimaryButton, SecondaryButton, time } from '@solidtime/ui'
+import { Cog6ToothIcon, MagnifyingGlassIcon } from '@heroicons/vue/16/solid'
+import { useCommandPalette } from './utils/useCommandPalette.ts'
 
 declare global {
     interface Window {
@@ -39,6 +40,15 @@ const router = useRouter()
 // Shared ui components (e.g. the calendar) inject 'organization' for settings like breaks_enabled
 const { organization } = useOrganization()
 provide('organization', organization)
+
+// Command palette (Cmd/Ctrl+K), shared UI from @solidtime/ui with desktop actions
+const {
+    isOpen: isCommandPaletteOpen,
+    searchTerm: commandPaletteSearchTerm,
+    groups: commandPaletteGroups,
+    openPalette: openCommandPalette,
+    togglePalette: toggleCommandPalette,
+} = useCommandPalette()
 
 const queryClient = useQueryClient()
 
@@ -182,6 +192,14 @@ whenever(cmdComma, () => {
     }
 })
 
+// Cmd+K on macOS only: there Ctrl+K deletes to the end of the line in text fields
+const commandPaletteShortcut = isMac ? '⌘K' : 'Ctrl+K'
+whenever(keys[isMac ? 'Cmd+K' : 'Ctrl+K'], () => {
+    if (isLoggedIn.value && isMeLoaded.value) {
+        toggleCommandPalette()
+    }
+})
+
 function onConnectionErrorLogout() {
     logout(queryClient)
     router.push('/time')
@@ -197,6 +215,10 @@ async function retryMe() {
     <InstanceSettingsModal
         :show="showInstanceSettingsModal"
         @close="showInstanceSettingsModal = false"></InstanceSettingsModal>
+    <CommandPalette
+        v-model:open="isCommandPaletteOpen"
+        v-model:searchTerm="commandPaletteSearchTerm"
+        :groups="commandPaletteGroups"></CommandPalette>
     <div class="flex h-screen">
         <div class="flex-1 flex flex-col">
             <div
@@ -208,6 +230,15 @@ async function retryMe() {
                     style="-webkit-app-region: drag"></div>
                 <div v-if="isLoggedIn" class="flex items-center space-x-2">
                     <UpdateStatusBar></UpdateStatusBar>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        data-testid="command_palette_button"
+                        :title="`Command palette (${commandPaletteShortcut})`"
+                        class="h-7 w-7 text-text-tertiary"
+                        @click="openCommandPalette">
+                        <MagnifyingGlassIcon class="w-4 h-4"></MagnifyingGlassIcon>
+                    </Button>
                     <OrganizationSwitcher></OrganizationSwitcher>
                 </div>
                 <div v-if="!isMac" class="flex-1 h-full" style="-webkit-app-region: drag"></div>

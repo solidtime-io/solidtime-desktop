@@ -35,7 +35,9 @@ test.describe('Authenticated state', () => {
 
     test('shows the sidebar navigation', async ({ page }) => {
         // The sidebar contains navigation buttons (4 icon buttons)
-        const sidebarButtons = page.locator('.w-14.border-r button, .w-14.border-r [role="button"]')
+        const sidebarButtons = page.locator(
+            '[data-testid="sidebar-navigation"] button, [data-testid="sidebar-navigation"] [role="button"]'
+        )
         await expect(sidebarButtons.first()).toBeVisible({ timeout: 5000 })
     })
 })
