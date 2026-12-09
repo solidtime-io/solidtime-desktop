@@ -41,7 +41,7 @@ export function createOrganization(overrides: Record<string, unknown> = {}) {
         currency_format: 'symbol-after-with-space' as const,
         date_format: 'point-separated-d-m-yyyy' as const,
         interval_format: 'hours-minutes-colon-separated' as const,
-        time_format: '24-hours' as const,
+        time_format: '24-hours' as '12-hours' | '24-hours',
         ...overrides,
     }
 }

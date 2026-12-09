@@ -21,7 +21,7 @@ import { hideMiniWindow, showMiniWindow } from './utils/window.ts'
 import OrganizationSwitcher from './components/OrganizationSwitcher.vue'
 import { useTheme } from './utils/theme.ts'
 import SidebarNavigation from './components/SidebarNavigation.vue'
-import { isWidgetActivated } from './utils/settings.ts'
+import { isWidgetActivated, timeFormatSetting } from './utils/settings.ts'
 
 import UpdateStatusBar from './components/UpdateStatusBar.vue'
 import { useTimer } from './utils/useTimer.ts'
@@ -37,9 +37,18 @@ import { useOrganization } from './utils/organization.ts'
 
 const router = useRouter()
 
-// Shared ui components (e.g. the calendar) inject 'organization' for settings like breaks_enabled
+// Shared UI components read formatting and feature settings from this context.
 const { organization } = useOrganization()
-provide('organization', organization)
+provide(
+    'organization',
+    computed(() => {
+        const format = timeFormatSetting.value
+        if (!organization.value || format === 'organization') {
+            return organization.value
+        }
+        return { ...organization.value, time_format: format }
+    })
+)
 
 // Command palette (Cmd/Ctrl+K), shared UI from @solidtime/ui with desktop actions
 const {

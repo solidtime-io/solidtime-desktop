@@ -1,6 +1,13 @@
+import type { Organization } from '@solidtime/api'
+import { useStorage } from '@vueuse/core'
 import { ref, watch } from 'vue'
 
 export type UpdateChannel = 'stable' | 'beta'
+
+export const timeFormatSetting = useStorage<'organization' | Organization['time_format']>(
+    'solidtime/time-format',
+    'organization'
+)
 
 export interface AppSettings {
     widgetActivated: boolean

@@ -29,6 +29,7 @@ import {
     errorReportingEnabled,
     updateChannel,
     autoInstallUpdatesEnabled,
+    timeFormatSetting,
 } from '../utils/settings.ts'
 import { updateInstallsAutomatically, updateReady, updateVersion } from '../utils/appUpdate.ts'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -467,6 +468,19 @@ watch(activityTrackingEnabled, (enabled) => {
                             class="text-xs text-muted-foreground">
                             System default: {{ preferredColor }}
                         </span>
+                    </div>
+                    <div class="flex flex-col space-y-1">
+                        <label for="clock-format" class="text-sm">Clock format</label>
+                        <Select v-model="timeFormatSetting">
+                            <SelectTrigger id="clock-format" class="w-48">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="organization">Organization default</SelectItem>
+                                <SelectItem value="12-hours">12-hour (AM/PM)</SelectItem>
+                                <SelectItem value="24-hours">24-hour</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                     <label class="flex items-center">
                         <Checkbox
