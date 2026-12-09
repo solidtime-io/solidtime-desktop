@@ -357,6 +357,27 @@ test.describe('Statistics page - activity history', () => {
         await expect(page.getByTestId('activity-history-chart')).toHaveCount(0)
     })
 
+    test('falls back to the app letter when an icon cannot be decoded', async ({
+        electronApp,
+        page,
+    }) => {
+        await stubActivityHandlers(electronApp, buildSeedData())
+        await electronApp.evaluate(({ ipcMain }) => {
+            ipcMain.removeHandler('getIcons')
+            ipcMain.handle('getIcons', (_event, names: string[]) =>
+                Object.fromEntries(names.map((name) => [name, 'data:image/png;base64,AAAA']))
+            )
+        })
+        await enableActivityTracking(page)
+        await openStatistics(page)
+
+        const timeline = page.getByTestId('activity-history-timeline')
+        await expect(timeline.locator('[title="Code"]').first()).toBeVisible()
+        await expect(timeline.locator('img')).toHaveCount(0)
+        await expect(page.getByTestId('statistics-app').first()).toBeVisible()
+        await expect(page.getByTestId('statistics-app').locator('img')).toHaveCount(0)
+    })
+
     test('shows the empty state when the range has no activity', async ({ electronApp, page }) => {
         await stubActivityHandlers(electronApp, { timeline: [], history: [], stats: [] })
         await enableActivityTracking(page)
