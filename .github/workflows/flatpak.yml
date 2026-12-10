@@ -22,10 +22,9 @@ jobs:
               uses: actions/checkout@v4
 
             - name: 'Generate offline npm sources'
+              # The flatpak-github-actions image ships flatpak-node-generator.
               run: |
-                  pip install --user pipx
-                  python3 -m pipx run --spec 'git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node' \
-                      flatpak-node-generator npm package-lock.json --electron-node-headers \
+                  flatpak-node-generator npm package-lock.json --electron-node-headers \
                       -o build/flatpak/generated-sources.json
 
             - name: 'Build Flatpak'
