@@ -176,3 +176,49 @@ jobs:
                       gh release upload "$TAG" "$ASSET_NAME" --clobber
                     fi
                   done
+
+    flathub:
+        # Opens a PR on the Flathub repo; Flathub builds it and publishes on merge.
+        # Pre-releases (v1.2.3-beta) are skipped.
+        if: ${{ !contains(github.ref_name, '-') }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out Git repository
+              uses: actions/checkout@v4
+
+            - name: Install Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Check out Flathub repository
+              uses: actions/checkout@v4
+              with:
+                  repository: flathub/io.solidtime.Solidtime
+                  token: ${{ secrets.FLATHUB_TOKEN }}
+                  path: flathub
+
+            - name: Generate Flathub manifest and offline npm sources
+              run: |
+                  npm install --no-save --ignore-scripts yaml
+                  node build/flatpak/fill-lockfile.mjs
+                  pipx install "git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node"
+                  flatpak-node-generator npm package-lock.json --electron-node-headers \
+                      -o flathub/generated-sources.json
+                  node build/flatpak/flathub-manifest.mjs "$GITHUB_REF_NAME" "$GITHUB_SHA" flathub
+
+            - name: Open Flathub pull request
+              working-directory: flathub
+              env:
+                  GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+              run: |
+                  BRANCH="update-${GITHUB_REF_NAME}"
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git checkout -b "$BRANCH"
+                  git add -A
+                  git commit -m "Update to ${GITHUB_REF_NAME}"
+                  git push --force origin "$BRANCH"
+                  gh pr create --repo flathub/io.solidtime.Solidtime --head "$BRANCH" \
+                      --title "Update to ${GITHUB_REF_NAME}" \
+                      --body "https://github.com/solidtime-io/solidtime-desktop/releases/tag/${GITHUB_REF_NAME}"
