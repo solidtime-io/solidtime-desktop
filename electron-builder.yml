@@ -75,10 +75,10 @@ flatpak:
     # requires `flatpak` and `flatpak-builder` on the host — trigger builds
     # explicitly via `npm run build:linux:flatpak`.
     runtime: org.freedesktop.Platform
-    runtimeVersion: '25.08'
+    runtimeVersion: '26.08'
     sdk: org.freedesktop.Sdk
     base: org.electronjs.Electron2.BaseApp
-    baseVersion: '25.08'
+    baseVersion: '26.08'
     useWaylandFlags: true
     category: Utility
     finishArgs:
@@ -96,7 +96,7 @@ flatpak:
         # is loaded via org.kde.KWin.Scripting and calls back into a DBus service
         # exported by this process (see src/main/activity/kwinBackend.ts).
         - --talk-name=org.kde.KWin
-        - --own-name=io.solidtime.desktop.ActivityTracker
+        - --own-name=io.solidtime.Solidtime.ActivityTracker
         # System tray icon via SNI / libappindicator — KDE and GNOME
         # implementations both expose these well-known names.
         - --talk-name=org.kde.StatusNotifierWatcher
