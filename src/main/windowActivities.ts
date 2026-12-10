@@ -4,6 +4,7 @@ import { windowActivities } from './db/schema'
 import { and, gte, lte, ne } from 'drizzle-orm'
 import { resetActivityStartTime, getCurrentActivity } from './activityTracker'
 import { getIdleIntervals } from './idlePeriods'
+import { appendCurrentActivity } from './currentActivityMerge'
 import { aggregateActivityStats, type RawActivityRow } from './windowActivityStats'
 import { aggregateActivityHistory } from './windowActivityHistory'
 import { aggregateActivityTimeline } from './windowActivityTimeline'
@@ -40,18 +41,7 @@ async function fetchActivityRows(
 
     // Include the current in-progress activity.
     const current = getCurrentActivity()
-    if (current) {
-        rows.push({
-            timestamp: current.timestamp,
-            durationSeconds: current.durationSeconds,
-            appName: current.appName,
-            url: current.url,
-            windowTitle: current.windowTitle,
-            isCurrent: true,
-        })
-    }
-
-    return rows
+    return current ? appendCurrentActivity(rows, current) : rows
 }
 
 /**

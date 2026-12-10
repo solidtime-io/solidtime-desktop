@@ -179,6 +179,13 @@ watchEffect(async () => {
 
 const showInstanceSettingsModal = ref(false)
 
+// After the first click, offer the in-app login window in case the system browser didn't open
+const loginStarted = ref(false)
+function startLogin() {
+    loginStarted.value = true
+    openLoginWindow()
+}
+
 import { useMagicKeys, whenever } from '@vueuse/core'
 const isMac = window.electron.process.platform === 'darwin'
 
@@ -301,7 +308,18 @@ async function retryMe() {
                         Welcome to the solidtime desktop client. Sign in with your solidtime account
                         to get started.
                     </p>
-                    <PrimaryButton @click="openLoginWindow()">Log in with solidtime</PrimaryButton>
+                    <PrimaryButton @click="startLogin()">Log in with solidtime</PrimaryButton>
+                    <p
+                        v-if="loginStarted"
+                        class="text-sm text-text-tertiary"
+                        data-testid="in-app-login-hint">
+                        Browser not opening?
+                        <button
+                            class="font-semibold text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                            @click="openLoginWindow({ inApp: true })">
+                            Log in with the in-app browser instead
+                        </button>
+                    </p>
                     <button
                         class="flex items-center text-text-tertiary space-x-1 text-sm font-semibold opacity-50 hover:opacity-100 transition-opacity"
                         @click="showInstanceSettingsModal = true">

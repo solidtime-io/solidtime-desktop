@@ -88,15 +88,28 @@ export function initializeMainWindow(icon: string) {
     return mainWindow
 }
 
+// Set by the login screen's "use the in-app browser" link; see openLoginWindow
+const IN_APP_LOGIN_WINDOW_NAME = 'solidtime-in-app-login'
+
+let authWindow: BrowserWindow | null = null
+
 /**
- * In dev mode, open OAuth URLs in an inline BrowserWindow instead of the
- * system browser. This avoids the solidtime:// protocol handler which
- * doesn't reliably route back to the dev Electron process.
+ * Open OAuth URLs in an inline BrowserWindow instead of the system browser
+ * when the solidtime:// protocol handler can't route back to this process
+ * (dev mode, or macOS/Windows installs without a registered handler), or
+ * when the user asks for it because the system browser didn't open.
  * The window intercepts the solidtime://oauth/callback redirect and
  * forwards it to the renderer as a deeplink.
  */
-function openDevAuthWindow(url: string, mainWindow: BrowserWindow): void {
-    const authWindow = new BrowserWindow({
+function openAuthWindow(url: string, mainWindow: BrowserWindow): void {
+    // Reuse the window if the user clicks log in again
+    if (authWindow && !authWindow.isDestroyed()) {
+        authWindow.loadURL(url)
+        authWindow.focus()
+        return
+    }
+
+    authWindow = new BrowserWindow({
         width: 800,
         height: 700,
         parent: mainWindow,
@@ -107,23 +120,24 @@ function openDevAuthWindow(url: string, mainWindow: BrowserWindow): void {
         },
     })
 
-    authWindow.loadURL(url)
-
-    // Intercept navigations to the solidtime:// callback scheme
-    authWindow.webContents.on('will-navigate', (_event, navUrl) => {
-        if (navUrl.startsWith('solidtime://')) {
-            mainWindow.webContents.send('openDeeplink', navUrl)
-            authWindow.close()
-        }
+    const win = authWindow
+    win.on('closed', () => {
+        if (authWindow === win) authWindow = null
     })
+    win.loadURL(url)
 
-    // Also catch redirects that come through will-redirect
-    authWindow.webContents.on('will-redirect', (_event, navUrl) => {
+    // Catch the solidtime:// callback whether it arrives as a navigation or a redirect
+    const forwardCallback = (event: Electron.Event, navUrl: string) => {
         if (navUrl.startsWith('solidtime://')) {
+            // Without this Chromium also hands the URL to the OS protocol handler,
+            // which delivers the same callback a second time
+            event.preventDefault()
             mainWindow.webContents.send('openDeeplink', navUrl)
-            authWindow.close()
+            win.close()
         }
-    })
+    }
+    win.webContents.on('will-navigate', forwardCallback)
+    win.webContents.on('will-redirect', forwardCallback)
 }
 
 export function registerMainWindowListeners(mainWindow: BrowserWindow) {
@@ -158,10 +172,15 @@ export function registerMainWindowListeners(mainWindow: BrowserWindow) {
     })
 
     mainWindow.webContents.setWindowOpenHandler((details) => {
-        if (is.dev && details.url.includes('/oauth/authorize')) {
-            // In dev mode, handle OAuth in an inline window to avoid
-            // protocol handler issues with the solidtime:// scheme
-            openDevAuthWindow(details.url, mainWindow)
+        if (
+            details.url.includes('/oauth/authorize') &&
+            (is.dev ||
+                details.frameName === IN_APP_LOGIN_WINDOW_NAME ||
+                // On Linux the check depends on xdg-settings matching our .desktop
+                // name and is unreliable; the login screen's in-app link covers it
+                (process.platform !== 'linux' && !app.isDefaultProtocolClient('solidtime')))
+        ) {
+            openAuthWindow(details.url, mainWindow)
         } else {
             shell.openExternal(details.url)
         }

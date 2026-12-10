@@ -146,6 +146,10 @@ export async function initializeAuth(queryClient: QueryClient) {
 
     window.localStorage.setItem('verifier', verifier)
 
+    // The system browser and the in-app window can both deliver a callback;
+    // handle each code once and ignore late ones once logged in
+    const handledCodes = new Set<string>()
+
     window.electronAPI.onOpenDeeplink(async (payload: string) => {
         const oauthCallbackUrl = 'solidtime://oauth/callback'
         if (payload.includes(oauthCallbackUrl)) {
@@ -153,7 +157,14 @@ export async function initializeAuth(queryClient: QueryClient) {
             const accessCode = urlParams.get('code')
             const responseState = urlParams.get('state')
 
-            if (responseState === state.value && state.value.length > 0 && accessCode) {
+            if (
+                responseState === state.value &&
+                state.value.length > 0 &&
+                accessCode &&
+                !handledCodes.has(accessCode) &&
+                !isLoggedIn.value
+            ) {
+                handledCodes.add(accessCode)
                 const data = {
                     grant_type: 'authorization_code',
                     client_id: clientId.value,
@@ -169,6 +180,13 @@ export async function initializeAuth(queryClient: QueryClient) {
                     },
                     body: new URLSearchParams(data),
                 })
+
+                // A failed exchange (e.g. a code already used by a parallel login)
+                // must not overwrite a session that is already set up
+                if (!response.ok) {
+                    console.error('OAuth code exchange failed:', response.status)
+                    return
+                }
 
                 interface OAuthResponse {
                     access_token: string
@@ -199,6 +217,10 @@ export async function logout(queryClient: QueryClient) {
     window.localStorage.removeItem('verifier')
 }
 
-export async function openLoginWindow() {
-    await open(loginUrl.value)
+// Window name that makes the main process log in through its own window instead
+// of the system browser; must match IN_APP_LOGIN_WINDOW_NAME in mainWindow.ts
+const IN_APP_LOGIN_WINDOW_NAME = 'solidtime-in-app-login'
+
+export function openLoginWindow({ inApp = false } = {}) {
+    window.open(loginUrl.value, inApp ? IN_APP_LOGIN_WINDOW_NAME : undefined)
 }
