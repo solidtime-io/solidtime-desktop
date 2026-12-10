@@ -199,6 +199,10 @@ export async function logout(queryClient: QueryClient) {
     window.localStorage.removeItem('verifier')
 }
 
-export async function openLoginWindow() {
-    await open(loginUrl.value)
+// Window name that makes the main process log in through its own window instead
+// of the system browser; must match IN_APP_LOGIN_WINDOW_NAME in mainWindow.ts
+const IN_APP_LOGIN_WINDOW_NAME = 'solidtime-in-app-login'
+
+export function openLoginWindow({ inApp = false } = {}) {
+    window.open(loginUrl.value, inApp ? IN_APP_LOGIN_WINDOW_NAME : undefined)
 }

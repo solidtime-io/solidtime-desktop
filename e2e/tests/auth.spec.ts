@@ -11,6 +11,46 @@ unauthenticatedTest.describe('Login page (unauthenticated)', () => {
         await expect(welcomeText).toBeVisible()
     })
 
+    unauthenticatedTest(
+        'offers the in-app browser after clicking log in',
+        async ({ electronApp, page }) => {
+            // Record window.open calls instead of opening a browser or login window
+            await electronApp.evaluate(({ BrowserWindow }) => {
+                const opened: { url: string; frameName: string }[] = []
+                ;(globalThis as Record<string, unknown>).openedLoginWindows = opened
+                for (const win of BrowserWindow.getAllWindows()) {
+                    win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+                        opened.push({ url, frameName })
+                        return { action: 'deny' }
+                    })
+                }
+            })
+            const openedWindows = () =>
+                electronApp.evaluate(
+                    () =>
+                        (globalThis as Record<string, unknown>).openedLoginWindows as {
+                            url: string
+                            frameName: string
+                        }[]
+                )
+
+            const hint = page.getByTestId('in-app-login-hint')
+            await expect(hint).toHaveCount(0)
+
+            await page.getByText(/log in with solidtime/i).click()
+            await expect(hint).toContainText('Browser not opening?')
+            await expect.poll(openedWindows).toHaveLength(1)
+
+            await hint.getByRole('button').click()
+            await expect.poll(openedWindows).toHaveLength(2)
+            const [first, second] = await openedWindows()
+            expect(first.url).toContain('/oauth/authorize')
+            expect(first.frameName).toBe('')
+            expect(second.url).toBe(first.url)
+            expect(second.frameName).toBe('solidtime-in-app-login')
+        }
+    )
+
     unauthenticatedTest('can open instance settings modal', async ({ page }) => {
         const settingsButton = page.getByText(/instance settings/i)
         await expect(settingsButton).toBeVisible()
