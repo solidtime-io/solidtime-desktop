@@ -39,8 +39,9 @@ finish-args:
     - --filesystem=xdg-data/icons:ro
     - --filesystem=xdg-data/flatpak:ro
     - --filesystem=/var/lib/flatpak:ro
-    # Activity tracking on GNOME Wayland: x-win installs and talks to its
-    # GNOME Shell extension.
+    # Activity tracking on GNOME Wayland: x-win installs and enables its GNOME
+    # Shell extension, which serves window info on the org.gnome.Shell name.
+    - --talk-name=org.gnome.Shell
     - --talk-name=org.gnome.Shell.Extensions
     - --filesystem=xdg-data/gnome-shell/extensions/x-win@miniben90.org:create
     # Activity tracking on KDE Plasma: a KWin script reports focus changes
