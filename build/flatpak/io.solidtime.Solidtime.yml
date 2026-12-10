@@ -67,6 +67,11 @@ modules:
               electron_version=$(node -p "require('./package-lock.json').packages['node_modules/electron'].version")
               export npm_config_nodedir="$PWD/flatpak-node/cache/node-gyp/$electron_version"
               npm ci --offline
+          # Releases set the version from the git tag (release.yml); here it
+          # comes from the newest <release> in the metainfo instead.
+          - |
+              version=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' build/flatpak/io.solidtime.Solidtime.metainfo.xml | head -n1)
+              npm version "$version" --no-git-tag-version --allow-same-version
           - npx electron-vite build
           - |
               . flatpak-node/electron-builder-arch-args.sh
@@ -91,4 +96,8 @@ modules:
             commands:
                 # Lets the desktop match the window to io.solidtime.Solidtime.desktop.
                 - export CHROME_DESKTOP=io.solidtime.Solidtime.desktop
+                # Electron hands the tray icon to the desktop as a file in
+                # TMPDIR; the sandbox's /tmp is private, so use the per-app
+                # runtime dir, which the host can read.
+                - export TMPDIR="$XDG_RUNTIME_DIR/app/$FLATPAK_ID"
                 - exec zypak-wrapper /app/main/solidtime "$@"

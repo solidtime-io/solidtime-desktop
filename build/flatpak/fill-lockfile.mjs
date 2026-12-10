@@ -7,12 +7,6 @@ import { readFile, writeFile } from 'node:fs/promises'
 
 const lockPath = process.argv[2] ?? 'package-lock.json'
 const registry = 'https://registry.npmjs.org'
-const lock = JSON.parse(await readFile(lockPath, 'utf8'))
-
-const missing = Object.entries(lock.packages).filter(
-    ([key, entry]) => key && !entry.link && (!entry.resolved || !entry.integrity)
-)
-
 async function fill([key, entry]) {
     // Aliased packages (npm:foo@x) keep the real package name in `name`.
     const name = entry.name ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
@@ -25,12 +19,24 @@ async function fill([key, entry]) {
     entry.integrity = dist.integrity
 }
 
-const queue = [...missing]
-await Promise.all(
-    Array.from({ length: 16 }, async () => {
-        while (queue.length > 0) await fill(queue.shift())
-    })
-)
+async function main() {
+    const lock = JSON.parse(await readFile(lockPath, 'utf8'))
+    const missing = Object.entries(lock.packages).filter(
+        ([key, entry]) => key && !entry.link && (!entry.resolved || !entry.integrity)
+    )
 
-await writeFile(lockPath, JSON.stringify(lock, null, 4) + '\n')
-console.log(`Filled ${missing.length} lockfile entries`)
+    const queue = [...missing]
+    await Promise.all(
+        Array.from({ length: 16 }, async () => {
+            while (queue.length > 0) await fill(queue.shift())
+        })
+    )
+
+    await writeFile(lockPath, JSON.stringify(lock, null, 4) + '\n')
+    console.log(`Filled ${missing.length} lockfile entries`)
+}
+
+main().catch((error) => {
+    console.error(error)
+    process.exit(1)
+})
