@@ -74,14 +74,18 @@ if (!isE2ETesting() && getErrorReportingEnabledAtStartup()) {
     initializeSentry()
 }
 
-if (process.defaultApp) {
-    if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient('solidtime', process.execPath, [
-            path.resolve(process.argv[1]),
-        ])
+// On Linux the .desktop file registers the scheme; xdg-settings < 1.2 would
+// also make us the default text/html handler.
+if (process.platform !== 'linux') {
+    if (process.defaultApp) {
+        if (process.argv.length >= 2) {
+            app.setAsDefaultProtocolClient('solidtime', process.execPath, [
+                path.resolve(process.argv[1]),
+            ])
+        }
+    } else {
+        app.setAsDefaultProtocolClient('solidtime')
     }
-} else {
-    app.setAsDefaultProtocolClient('solidtime')
 }
 
 function createWindow(): void {
@@ -112,6 +116,9 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
+    // A second instance only quits; the running one gets 'second-instance'.
+    if (!isE2ETesting() && !app.hasSingleInstanceLock()) return
+
     registerVueDevTools()
 
     // Set app user model id for windows
