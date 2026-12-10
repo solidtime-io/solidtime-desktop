@@ -56,10 +56,14 @@ modules:
           env:
               XDG_CACHE_HOME: /run/build/solidtime/flatpak-node/cache
               npm_config_cache: /run/build/solidtime/flatpak-node/npm-cache
-              npm_config_nodedir: /run/build/solidtime/flatpak-node/cache/node-gyp/electron-current
               npm_config_offline: 'true'
       build-commands:
-          - npm ci --offline
+          # Native modules (better-sqlite3) build against the Electron headers
+          # that flatpak-node-generator downloaded for the locked version.
+          - |
+              electron_version=$(node -p "require('./package-lock.json').packages['node_modules/electron'].version")
+              export npm_config_nodedir="$PWD/flatpak-node/cache/node-gyp/$electron_version"
+              npm ci --offline
           - npx electron-vite build
           - |
               . flatpak-node/electron-builder-arch-args.sh
