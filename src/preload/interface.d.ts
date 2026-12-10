@@ -109,6 +109,8 @@ export interface IElectronAPI {
         callback: (data: { choice: number; idleStartTime: string; idleEndTime: string }) => void
     ) => () => void // Returns cleanup function to remove listener
     getActivityTrackingSupport: () => Promise<{ supported: boolean; reason?: string }>
+    /** True inside a Flatpak sandbox, where Flathub handles updates. */
+    isFlatpak: boolean
     getSettings: () => Promise<{ success: boolean; data?: AppSettings; error?: string }>
     updateSettings: (
         settings: Partial<AppSettings>

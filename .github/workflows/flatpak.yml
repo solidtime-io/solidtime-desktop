@@ -1,0 +1,51 @@
+name: Flatpak
+
+on:
+    workflow_dispatch:
+    pull_request:
+        paths:
+            - 'build/flatpak/**'
+            - 'package-lock.json'
+            - 'electron-builder.yml'
+            - '.github/workflows/flatpak.yml'
+
+jobs:
+    flatpak:
+        name: flatpak (${{ matrix.arch }})
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: x86_64
+                      runner: ubuntu-latest
+                    - arch: aarch64
+                      runner: ubuntu-24.04-arm
+        container:
+            image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+            options: --privileged
+
+        steps:
+            - name: 'Checkout code'
+              uses: actions/checkout@v4
+
+            - name: 'Use Node.js'
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22.x'
+
+            - name: 'Generate offline npm sources'
+              # The flatpak-github-actions image ships flatpak-node-generator.
+              run: |
+                  node build/flatpak/fill-lockfile.mjs
+                  flatpak-node-generator npm package-lock.json --electron-node-headers \
+                      -o build/flatpak/generated-sources.json
+
+            - name: 'Build Flatpak'
+              uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+              with:
+                  bundle: solidtime-${{ matrix.arch }}.flatpak
+                  manifest-path: build/flatpak/io.solidtime.Solidtime.yml
+                  arch: ${{ matrix.arch }}
+                  cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('package-lock.json') }}

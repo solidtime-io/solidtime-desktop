@@ -21,6 +21,9 @@ export function initializeAppUpdateState() {
         updateInstallsAutomatically.value = update.installsAutomatically
     })
 
-    // Launch-time update check (previously triggered by the overlay).
-    window.electronAPI.updateAutoUpdater()
+    // Launch-time update check (previously triggered by the overlay). Flathub
+    // handles updates for the Flatpak build.
+    if (!window.electronAPI.isFlatpak) {
+        window.electronAPI.updateAutoUpdater()
+    }
 }

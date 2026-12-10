@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=solidtime
+GenericName=Time Tracker
+Comment=Track your time with the modern open-source time tracker
+Exec=solidtime %U
+Icon=io.solidtime.Solidtime
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=time;tracking;timer;timesheet;
+MimeType=x-scheme-handler/solidtime;

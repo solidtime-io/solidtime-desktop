@@ -56,6 +56,7 @@ type LinuxXWinExtensionStatus = {
 }
 
 const router = useRouter()
+const isFlatpak = window.electronAPI.isFlatpak
 const queryClient = useQueryClient()
 const preferredColor = usePreferredColorScheme()
 
@@ -658,60 +659,68 @@ watch(activityTrackingEnabled, (enabled) => {
                 <div v-if="appVersion" class="mb-4 text-sm text-muted-foreground">
                     Current version: {{ appVersion }}
                 </div>
-                <div class="mb-4 flex flex-col space-y-1">
-                    <label for="updateChannel" class="text-sm">Update channel</label>
-                    <Select id="updateChannel" v-model="updateChannel">
-                        <SelectTrigger class="w-48">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="stable">Stable</SelectItem>
-                            <SelectItem value="beta">Beta</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <span class="text-xs text-muted-foreground">
-                        Beta receives pre-release versions early. Switching back to Stable installs
-                        the newest stable release, which may be a downgrade.
-                    </span>
+                <div v-if="isFlatpak" class="text-sm text-muted-foreground">
+                    Updates for the Flatpak version are installed through your software center or
+                    <code>flatpak update</code>.
                 </div>
-                <label class="mb-4 flex items-center">
-                    <Checkbox v-model:checked="autoInstallUpdatesEnabled" name="autoInstall" />
-                    <span class="ms-2 text-sm">Install updates automatically when quitting</span>
-                </label>
-                <div v-if="updateReady" class="mb-2 text-sm text-text-primary">
-                    Update{{ updateVersion ? ` ${updateVersion}` : '' }} ready —
-                    {{ updateInstallMessage }}
-                    <span v-if="updatePreferenceChanged" class="text-text-tertiary">
-                        Your new preference applies to future updates.
-                    </span>
-                </div>
-                <div class="flex items-center space-x-4">
-                    <PrimaryButton v-if="updateReady" @click="installUpdate">
-                        Restart & Update
-                    </PrimaryButton>
-                    <SecondaryButton
-                        v-else
-                        :disabled="checkingForUpdate || downloadingUpdate"
-                        @click="triggerUpdate">
-                        <div class="flex items-center">
-                            <LoadingSpinner
-                                v-if="checkingForUpdate || downloadingUpdate"></LoadingSpinner>
-                            <span v-if="downloadingUpdate">Downloading update...</span>
-                            <span v-else>Check for updates</span>
-                        </div>
-                    </SecondaryButton>
-                    <div v-if="showUpdateNotAvailable" class="flex text-sm text-text-primary">
-                        No update available.
-                        <span v-if="showErrorOnUpdateRequest"
-                            >There was an error while fetching the update.</span
-                        >
+                <template v-else>
+                    <div class="mb-4 flex flex-col space-y-1">
+                        <label for="updateChannel" class="text-sm">Update channel</label>
+                        <Select id="updateChannel" v-model="updateChannel">
+                            <SelectTrigger class="w-48">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="stable">Stable</SelectItem>
+                                <SelectItem value="beta">Beta</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <span class="text-xs text-muted-foreground">
+                            Beta receives pre-release versions early. Switching back to Stable
+                            installs the newest stable release, which may be a downgrade.
+                        </span>
                     </div>
-                    <button
-                        class="text-xs text-text-tertiary hover:text-text-primary transition-colors"
-                        @click="openVersionPicker">
-                        Other versions…
-                    </button>
-                </div>
+                    <label class="mb-4 flex items-center">
+                        <Checkbox v-model:checked="autoInstallUpdatesEnabled" name="autoInstall" />
+                        <span class="ms-2 text-sm"
+                            >Install updates automatically when quitting</span
+                        >
+                    </label>
+                    <div v-if="updateReady" class="mb-2 text-sm text-text-primary">
+                        Update{{ updateVersion ? ` ${updateVersion}` : '' }} ready —
+                        {{ updateInstallMessage }}
+                        <span v-if="updatePreferenceChanged" class="text-text-tertiary">
+                            Your new preference applies to future updates.
+                        </span>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <PrimaryButton v-if="updateReady" @click="installUpdate">
+                            Restart & Update
+                        </PrimaryButton>
+                        <SecondaryButton
+                            v-else
+                            :disabled="checkingForUpdate || downloadingUpdate"
+                            @click="triggerUpdate">
+                            <div class="flex items-center">
+                                <LoadingSpinner
+                                    v-if="checkingForUpdate || downloadingUpdate"></LoadingSpinner>
+                                <span v-if="downloadingUpdate">Downloading update...</span>
+                                <span v-else>Check for updates</span>
+                            </div>
+                        </SecondaryButton>
+                        <div v-if="showUpdateNotAvailable" class="flex text-sm text-text-primary">
+                            No update available.
+                            <span v-if="showErrorOnUpdateRequest"
+                                >There was an error while fetching the update.</span
+                            >
+                        </div>
+                        <button
+                            class="text-xs text-text-tertiary hover:text-text-primary transition-colors"
+                            @click="openVersionPicker">
+                            Other versions…
+                        </button>
+                    </div>
+                </template>
             </div>
 
             <div class="bg-card-background rounded-lg border border-card-background-separator p-6">

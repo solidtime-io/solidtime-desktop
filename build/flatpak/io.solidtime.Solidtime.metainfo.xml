@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.solidtime.Solidtime</id>
+  <name>solidtime</name>
+  <summary>Track your time for projects and clients</summary>
+  <developer id="io.solidtime">
+    <name>solidtime</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      The desktop app for solidtime, the modern open-source time tracker for freelancers
+      and agencies. It works with solidtime cloud and self-hosted instances.
+    </p>
+    <ul>
+      <li>Start and stop timers from the app, the tray or the mini window</li>
+      <li>Assign time to projects, tasks, clients and tags</li>
+      <li>Detect idle time and decide what to do with it</li>
+      <li>Optionally record which apps and windows you used to help fill in your timesheet</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.solidtime.Solidtime.desktop</launchable>
+  <url type="homepage">https://www.solidtime.io</url>
+  <url type="bugtracker">https://github.com/solidtime-io/solidtime-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/solidtime-io/solidtime-desktop</url>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <!-- TODO before submitting to Flathub: real app screenshots. -->
+  <!-- Add an entry for every release; Flathub shows these as the changelog. -->
+  <releases>
+    <release version="0.3.2" date="2026-08-06">
+      <url type="details">https://github.com/solidtime-io/solidtime-desktop/releases/tag/v0.3.2</url>
+    </release>
+  </releases>
+</component>

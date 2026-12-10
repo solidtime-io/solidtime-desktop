@@ -13,9 +13,9 @@
 /* global workspace, callDBus */
 
 ;(function () {
-    const SERVICE = 'io.solidtime.desktop.ActivityTracker'
-    const OBJECT_PATH = '/io/solidtime/desktop/ActivityTracker'
-    const INTERFACE = 'io.solidtime.desktop.ActivityTracker'
+    const SERVICE = 'io.solidtime.Solidtime.ActivityTracker'
+    const OBJECT_PATH = '/io/solidtime/Solidtime/ActivityTracker'
+    const INTERFACE = 'io.solidtime.Solidtime.ActivityTracker'
 
     function emit(win) {
         if (!win) return

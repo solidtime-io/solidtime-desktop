@@ -78,11 +78,16 @@ export function initializeMainWindow(icon: string) {
         forcequit = true
     })
 
-    mainWindow.on('ready-to-show', () => {
-        if (!isE2ETesting()) {
-            mainWindow.show()
-        }
-    })
+    let shownAtStartup = false
+    const showAtStartup = () => {
+        if (shownAtStartup || isE2ETesting()) return
+        shownAtStartup = true
+        mainWindow.show()
+    }
+    mainWindow.once('ready-to-show', showAtStartup)
+    // Wayland compositors send no frame callbacks to a window that was never
+    // mapped, so ready-to-show may not fire there; fall back to the page load.
+    mainWindow.webContents.once('did-finish-load', () => setTimeout(showAtStartup, 500))
 
     mainWindowInstance = mainWindow
     return mainWindow

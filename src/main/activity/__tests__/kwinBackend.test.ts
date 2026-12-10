@@ -425,8 +425,8 @@ describe('KWinBackend sender validation', () => {
         const guard = backend.buildNotifyActiveWindowGuard()
 
         const handled = guard({
-            path: '/io/solidtime/desktop/ActivityTracker',
-            interface: 'io.solidtime.desktop.ActivityTracker',
+            path: '/io/solidtime/Solidtime/ActivityTracker',
+            interface: 'io.solidtime.Solidtime.ActivityTracker',
             member: 'NotifyActiveWindow',
             sender: ':1.77',
         })
@@ -450,8 +450,8 @@ describe('KWinBackend sender validation', () => {
         const guard = backend.buildNotifyActiveWindowGuard()
 
         const handled = guard({
-            path: '/io/solidtime/desktop/ActivityTracker',
-            interface: 'io.solidtime.desktop.ActivityTracker',
+            path: '/io/solidtime/Solidtime/ActivityTracker',
+            interface: 'io.solidtime.Solidtime.ActivityTracker',
             member: 'NotifyActiveWindow',
             sender: ':1.99',
         })
@@ -459,8 +459,8 @@ describe('KWinBackend sender validation', () => {
         expect(handled).toBe(true)
         expect(backend.dbusModule.Message.newError).toHaveBeenCalledWith(
             {
-                path: '/io/solidtime/desktop/ActivityTracker',
-                interface: 'io.solidtime.desktop.ActivityTracker',
+                path: '/io/solidtime/Solidtime/ActivityTracker',
+                interface: 'io.solidtime.Solidtime.ActivityTracker',
                 member: 'NotifyActiveWindow',
                 sender: ':1.99',
             },
