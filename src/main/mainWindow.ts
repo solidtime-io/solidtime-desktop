@@ -96,7 +96,7 @@ let authWindow: BrowserWindow | null = null
 /**
  * Open OAuth URLs in an inline BrowserWindow instead of the system browser
  * when the solidtime:// protocol handler can't route back to this process
- * (dev mode, or installs without a registered handler such as the tar.gz), or
+ * (dev mode, or macOS/Windows installs without a registered handler), or
  * when the user asks for it because the system browser didn't open.
  * The window intercepts the solidtime://oauth/callback redirect and
  * forwards it to the renderer as a deeplink.
@@ -127,8 +127,11 @@ function openAuthWindow(url: string, mainWindow: BrowserWindow): void {
     win.loadURL(url)
 
     // Catch the solidtime:// callback whether it arrives as a navigation or a redirect
-    const forwardCallback = (_event: Electron.Event, navUrl: string) => {
+    const forwardCallback = (event: Electron.Event, navUrl: string) => {
         if (navUrl.startsWith('solidtime://')) {
+            // Without this Chromium also hands the URL to the OS protocol handler,
+            // which delivers the same callback a second time
+            event.preventDefault()
             mainWindow.webContents.send('openDeeplink', navUrl)
             win.close()
         }
@@ -173,7 +176,9 @@ export function registerMainWindowListeners(mainWindow: BrowserWindow) {
             details.url.includes('/oauth/authorize') &&
             (is.dev ||
                 details.frameName === IN_APP_LOGIN_WINDOW_NAME ||
-                !app.isDefaultProtocolClient('solidtime'))
+                // On Linux the check depends on xdg-settings matching our .desktop
+                // name and is unreliable; the login screen's in-app link covers it
+                (process.platform !== 'linux' && !app.isDefaultProtocolClient('solidtime')))
         ) {
             openAuthWindow(details.url, mainWindow)
         } else {
