@@ -12,6 +12,7 @@ import {
     type ActivityBackend,
     type WindowInfo,
 } from './activity/backend'
+import { captureAppIcon } from './appIcons'
 
 let activityTrackingEnabled = false
 let backend: ActivityBackend | null = null
@@ -260,6 +261,11 @@ async function handleWindowChange(windowInfo: WindowInfo): Promise<void> {
 
     if (!isNewWindow) {
         return
+    }
+
+    // Grab the icon while the app is running so history views can show it later
+    if (activityTrackingEnabled) {
+        void captureAppIcon(windowInfo.info.name || windowInfo.info.execName)
     }
 
     // Remember focus changes while paused without starting the clock.

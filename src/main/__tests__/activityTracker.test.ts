@@ -5,11 +5,15 @@ const mocks = vi.hoisted(() => ({
     insertValues: vi.fn().mockResolvedValue(undefined),
     updateSet: vi.fn(),
     backendStart: vi.fn(),
+    captureAppIcon: vi.fn(),
 }))
 
 vi.mock('electron', () => ({
     ipcMain: { handle: vi.fn() },
     powerMonitor: { on: vi.fn() },
+}))
+vi.mock('../appIcons', () => ({
+    captureAppIcon: mocks.captureAppIcon,
 }))
 vi.mock('../db/client', () => ({
     db: {
@@ -68,6 +72,7 @@ beforeEach(() => {
     mocks.insertValues.mockClear()
     mocks.updateSet.mockClear()
     mocks.backendStart.mockClear()
+    mocks.captureAppIcon.mockClear()
 })
 
 afterEach(async () => {
@@ -212,5 +217,18 @@ describe('sub-second focus flicker', () => {
 
         expect(mocks.insertValues).toHaveBeenCalledTimes(3)
         expect(mocks.updateSet).not.toHaveBeenCalled()
+    })
+})
+
+describe('handleWindowChange icon capture', () => {
+    it('captures the icon of each newly focused app', async () => {
+        vi.setSystemTime(new Date('2026-09-01T10:00:00Z'))
+        await initializeActivityTracker()
+        const onChange: WindowChangeHandler = mocks.backendStart.mock.calls[0][0]
+
+        onChange(makeWindow(1, 'Doc'))
+        await flush()
+
+        expect(mocks.captureAppIcon).toHaveBeenCalledWith('App')
     })
 })

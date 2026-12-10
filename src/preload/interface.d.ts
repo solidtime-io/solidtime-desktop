@@ -125,6 +125,7 @@ export interface IElectronAPI {
     getAppIcon: (appName: string) => Promise<string | null>
     getIcons: (names: string[]) => Promise<Record<string, string | null>>
     clearIconCache: () => Promise<{ success: boolean }>
+    onAppIconsChanged: (callback: (appNames: string[]) => void) => () => void
     checkScreenRecordingPermission: () => Promise<boolean>
     requestScreenRecordingPermission: () => Promise<boolean>
     deleteAllWindowActivities: () => Promise<{ success: boolean; error?: string }>

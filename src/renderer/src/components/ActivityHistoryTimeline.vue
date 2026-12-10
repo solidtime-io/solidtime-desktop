@@ -71,8 +71,18 @@ const uniqueAppNames = computed(() => [
 
 const { icons: appIcons } = useAppIcons(uniqueAppNames)
 
+// Icon data URLs that failed to decode; those entries fall back to the letter placeholder
+const failedIcons = ref(new Set<string>())
+
 function entryIcon(entry: WindowActivityTimelineEntry): string | undefined {
-    return entry.isIdle || !entry.appName ? undefined : (appIcons.value[entry.appName] ?? undefined)
+    if (entry.isIdle || !entry.appName) return undefined
+    const icon = appIcons.value[entry.appName]
+    return icon && !failedIcons.value.has(icon) ? icon : undefined
+}
+
+function markIconFailed(entry: WindowActivityTimelineEntry): void {
+    const icon = entry.appName ? appIcons.value[entry.appName] : null
+    if (icon) failedIcons.value.add(icon)
 }
 
 function entryLetter(entry: WindowActivityTimelineEntry): string | null {
@@ -187,7 +197,8 @@ function isoDuration(totalSeconds: number): string {
                                 v-if="entryIcon(activity)"
                                 :src="entryIcon(activity)"
                                 :alt="activity.appName ?? ''"
-                                class="w-4 h-4 rounded-[4px] shrink-0" />
+                                class="w-4 h-4 rounded-[4px] shrink-0"
+                                @error="markIconFailed(activity)" />
                             <MoonIcon
                                 v-else-if="activity.isIdle"
                                 class="w-4 h-4 text-text-tertiary shrink-0" />
