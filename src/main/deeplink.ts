@@ -9,8 +9,12 @@ export function registerDeeplinkListeners(mainWindow: BrowserWindow) {
             mainWindow.show()
             mainWindow.focus()
         }
-        // the commandLine is array of strings in which last element is deep link url
-        mainWindow.webContents.send('openDeeplink', commandLine.pop())
+        // Search rather than take the last argument: launch wrappers such as
+        // Flatpak's zypak can append flags after the URL.
+        const url = commandLine.find((arg) => arg.startsWith('solidtime://'))
+        if (url) {
+            mainWindow.webContents.send('openDeeplink', url)
+        }
     })
     // handle mac os deeplinks
     app.on('open-url', (_, url) => {

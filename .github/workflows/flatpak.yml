@@ -1,0 +1,36 @@
+name: Flatpak
+
+on:
+    workflow_dispatch:
+    pull_request:
+        paths:
+            - 'build/flatpak/**'
+            - 'package-lock.json'
+            - 'electron-builder.yml'
+            - '.github/workflows/flatpak.yml'
+
+jobs:
+    flatpak:
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        container:
+            image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+            options: --privileged
+
+        steps:
+            - name: 'Checkout code'
+              uses: actions/checkout@v4
+
+            - name: 'Generate offline npm sources'
+              run: |
+                  pip install --user pipx
+                  python3 -m pipx run --spec 'git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node' \
+                      flatpak-node-generator npm package-lock.json --electron-node-headers \
+                      -o build/flatpak/generated-sources.json
+
+            - name: 'Build Flatpak'
+              uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+              with:
+                  bundle: solidtime.flatpak
+                  manifest-path: build/flatpak/io.solidtime.desktop.yml
+                  cache-key: flatpak-builder-${{ hashFiles('package-lock.json') }}

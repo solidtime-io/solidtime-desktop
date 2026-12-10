@@ -3,6 +3,7 @@ import { promises as fs } from 'fs'
 import { readFile, readlink } from 'fs/promises'
 import * as path from 'path'
 import { logger } from '../logger'
+import { isFlatpak } from '../env'
 import {
     isSameWindowActivity,
     type ActivityBackend,
@@ -40,17 +41,6 @@ const SOLIDTIME_SERVICE = 'io.solidtime.desktop.ActivityTracker'
 const SOLIDTIME_OBJECT_PATH = '/io/solidtime/desktop/ActivityTracker'
 const SOLIDTIME_INTERFACE = 'io.solidtime.desktop.ActivityTracker'
 const SOLIDTIME_PLUGIN_NAME = 'solidtime-activity'
-
-/**
- * Detects whether the app is running inside a Flatpak sandbox.
- *
- * Used to log clearer errors when DBus operations fail due to missing
- * sandbox permissions, and to tag the initial "starting up" log line so
- * it's obvious from the logs that the environment is sandboxed.
- */
-function isFlatpak(): boolean {
-    return typeof process.env.FLATPAK_ID === 'string' && process.env.FLATPAK_ID.length > 0
-}
 
 /**
  * Enriches a window activation with /proc data (exe path, comm, RSS).

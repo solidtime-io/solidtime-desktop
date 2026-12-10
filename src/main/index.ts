@@ -27,7 +27,7 @@ import * as Sentry from '@sentry/electron/main'
 import path from 'node:path'
 import { stopIdleMonitoring } from './idleMonitor'
 
-import { isE2ETesting } from './env'
+import { isE2ETesting, isFlatpak } from './env'
 
 // Global error handlers to capture full error details
 process.on('uncaughtException', (error) => {
@@ -62,7 +62,10 @@ if (!isE2ETesting()) {
     }
 }
 
-initializeAutoUpdater()
+// Flathub delivers updates for the Flatpak build, so electron-updater stays off.
+if (!isFlatpak()) {
+    initializeAutoUpdater()
+}
 
 // Sentry must be initialized before Electron's ready event. The persisted
 // opt-in is read synchronously below and defaults to disabled.
@@ -95,7 +98,9 @@ function createWindow(): void {
     const mainWindow = initializeMainWindow(icon)
     registerMainWindowListeners(mainWindow)
     registerDeeplinkListeners(mainWindow)
-    registerAutoUpdateListeners(mainWindow)
+    if (!isFlatpak()) {
+        registerAutoUpdateListeners(mainWindow)
+    }
 
     const miniWindow = initializeMiniWindow(icon)
     registerMiniWindowListeners(miniWindow)

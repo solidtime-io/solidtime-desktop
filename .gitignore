@@ -12,3 +12,8 @@ out
 
 # Playwright output (debug screenshots, failure artifacts)
 test-results/
+
+# Flatpak test builds
+.flatpak-build/
+.flatpak-builder/
+build/flatpak/generated-sources.json
