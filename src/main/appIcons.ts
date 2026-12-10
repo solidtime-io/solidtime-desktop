@@ -38,6 +38,8 @@ const DAY_MS = 1000 * 60 * 60 * 24
 // Icons read or captured this session, including ones that can't be written to
 // the PNG disk cache (e.g. SVG icons on Linux)
 const memoryCache = new Map<string, string>()
+// When each icon in memoryCache was captured, so the tracker knows when to refresh it
+const capturedAt = new Map<string, number>()
 const lastCaptureAttempt = new Map<string, number>()
 const faviconMisses = new Map<string, number>()
 
@@ -73,11 +75,11 @@ function getCachedIconPath(appName: string): string {
 }
 
 /**
- * Age of the cached icon in days, 0 for icons captured this session, or null if
- * there is none.
+ * Age of the cached icon in days, or null if there is none
  */
 async function getCachedIconAgeDays(appName: string): Promise<number | null> {
-    if (memoryCache.has(appName)) return 0
+    const captured = capturedAt.get(appName)
+    if (captured !== undefined) return (Date.now() - captured) / DAY_MS
     try {
         const stats = await fs.stat(getCachedIconPath(appName))
         return (Date.now() - stats.mtimeMs) / DAY_MS
@@ -90,9 +92,10 @@ async function getCachedIconAgeDays(appName: string): Promise<number | null> {
  * Remember an icon and write it to the disk cache if it is a PNG
  */
 async function saveIconToCache(appName: string, fullSizeIconData: string): Promise<void> {
-    // Icons are shown at 16-20px; keep them small in memory, on disk and over IPC
+    // Icons are shown at 16-24px; keep them small in memory, on disk and over IPC
     const iconData = downscaleIconDataUrl(fullSizeIconData)
     memoryCache.set(appName, iconData)
+    capturedAt.set(appName, Date.now())
     if (!iconData.startsWith('data:image/png;base64,')) return
 
     try {
@@ -120,15 +123,21 @@ async function loadIconFromCache(appName: string): Promise<string | null> {
 
     try {
         const iconPath = getCachedIconPath(appName)
+        const stats = await fs.stat(iconPath)
         let buffer: Buffer = await fs.readFile(iconPath)
-        // Icons cached before downscaling was added are full size; shrink and rewrite them once
+        // Icons cached before downscaling was added are full size; shrink and rewrite
+        // them once, keeping the capture time so they are still refreshed on schedule
         const resized = downscaleIconPng(buffer)
         if (resized) {
             buffer = resized
-            await fs.writeFile(iconPath, resized).catch(() => {})
+            await fs
+                .writeFile(iconPath, resized)
+                .then(() => fs.utimes(iconPath, stats.atime, stats.mtime))
+                .catch(() => {})
         }
         const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`
         memoryCache.set(appName, dataUrl)
+        capturedAt.set(appName, stats.mtimeMs)
         return dataUrl
     } catch {
         return null
@@ -395,6 +404,7 @@ async function getIcons(names: string[]): Promise<Record<string, string | null>>
  */
 async function clearIconCache(): Promise<void> {
     memoryCache.clear()
+    capturedAt.clear()
     lastCaptureAttempt.clear()
     faviconMisses.clear()
     try {

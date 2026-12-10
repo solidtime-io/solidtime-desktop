@@ -1,7 +1,7 @@
 import { nativeImage } from 'electron'
 
 /**
- * App icons are only ever shown at 16-20px, but macOS hands out 1024x1024
+ * App icons are only ever shown at 16-24px, but macOS hands out 1024x1024
  * PNGs (several hundred KB each). Shrinking them keeps the icon IPC payload
  * and the decoded bitmaps in the renderer small.
  */
