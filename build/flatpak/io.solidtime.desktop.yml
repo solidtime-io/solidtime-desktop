@@ -3,6 +3,7 @@
 # tagged release archive instead of this checkout.
 #
 # Build (from the repository root):
+#   node build/flatpak/fill-lockfile.mjs
 #   flatpak-node-generator npm package-lock.json --electron-node-headers \
 #       -o build/flatpak/generated-sources.json
 #   flatpak-builder --user --install --force-clean --install-deps-from=flathub \

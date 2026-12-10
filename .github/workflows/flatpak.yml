@@ -21,9 +21,15 @@ jobs:
             - name: 'Checkout code'
               uses: actions/checkout@v4
 
+            - name: 'Use Node.js'
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22.x'
+
             - name: 'Generate offline npm sources'
               # The flatpak-github-actions image ships flatpak-node-generator.
               run: |
+                  node build/flatpak/fill-lockfile.mjs
                   flatpak-node-generator npm package-lock.json --electron-node-headers \
                       -o build/flatpak/generated-sources.json
 
