@@ -209,14 +209,16 @@ function notifyIconsChanged(appNames: string[]): void {
  * Capture the icon of an app while it is in use, so it is available later when
  * the app may no longer be running. Called by the activity tracker on focus changes.
  */
-export function captureAppIcon(appName: string): void {
-    if (!appName || appName === 'Unknown') return
+export function captureAppIcon(appName: string): Promise<void> {
+    if (!appName || appName === 'Unknown') return Promise.resolve()
 
     const lastAttempt = lastCaptureAttempt.get(appName)
-    if (lastAttempt !== undefined && Date.now() - lastAttempt < CAPTURE_RETRY_MS) return
+    if (lastAttempt !== undefined && Date.now() - lastAttempt < CAPTURE_RETRY_MS) {
+        return Promise.resolve()
+    }
     lastCaptureAttempt.set(appName, Date.now())
 
-    void (async () => {
+    return (async () => {
         const ageDays = await getCachedIconAgeDays(appName)
         if (ageDays !== null && ageDays < ICON_REFRESH_DAYS) return
 

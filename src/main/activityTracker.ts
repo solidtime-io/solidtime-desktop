@@ -252,7 +252,7 @@ async function handleWindowChange(windowInfo: WindowInfo): Promise<void> {
 
     // Grab the icon while the app is running so history views can show it later
     if (activityTrackingEnabled) {
-        captureAppIcon(windowInfo.info.name || windowInfo.info.execName)
+        void captureAppIcon(windowInfo.info.name || windowInfo.info.execName)
     }
 
     // Remember focus changes while paused without starting the clock.

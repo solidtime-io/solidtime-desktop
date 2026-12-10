@@ -37,10 +37,6 @@ async function writeCachedIcon(fileName: string, ageDays: number): Promise<void>
     await fs.utimes(file, mtime, mtime)
 }
 
-async function flush(): Promise<void> {
-    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
-}
-
 beforeEach(() => {
     mocks.openWindowsAsync.mockReset().mockResolvedValue([])
 })
@@ -54,8 +50,7 @@ describe('captureAppIcon', () => {
         await writeCachedIcon('stale.png', 10)
         expect(await getAppIcon('Stale')).toMatch(/^data:image\/png;base64,/)
 
-        captureAppIcon('Stale')
-        await flush()
+        await captureAppIcon('Stale')
 
         expect(mocks.openWindowsAsync).toHaveBeenCalledTimes(1)
     })
@@ -64,8 +59,7 @@ describe('captureAppIcon', () => {
         await writeCachedIcon('fresh.png', 1)
         await getAppIcon('Fresh')
 
-        captureAppIcon('Fresh')
-        await flush()
+        await captureAppIcon('Fresh')
 
         expect(mocks.openWindowsAsync).not.toHaveBeenCalled()
     })
