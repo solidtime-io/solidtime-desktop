@@ -2,6 +2,7 @@ import { readdir, readFile } from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
 import { logger } from '../logger'
+import { isFlatpak } from '../env'
 
 export type DesktopEntryInfo = {
     name: string
@@ -83,14 +84,30 @@ export function normalizeLookupKey(value?: string): string | undefined {
     return trimmed.replace(/\.desktop$/i, '').toLowerCase()
 }
 
+/**
+ * Host data directories as seen from inside a Flatpak sandbox. The sandbox's
+ * own XDG_DATA_DIRS points at the runtime, so the host's /usr is read through
+ * the `--filesystem=host-os:ro` mount at /run/host, and /run/host/share holds
+ * the host icon themes Flatpak always exposes.
+ */
+const FLATPAK_HOST_DATA_DIRS = [
+    '/run/host/usr/local/share',
+    '/run/host/usr/share',
+    '/run/host/share',
+]
+
+/** The data home of the host session, even inside Flatpak (which remaps XDG_DATA_HOME). */
 export function getXdgDataHome(): string {
     const homeDir = os.homedir()
-    return (
-        process.env.XDG_DATA_HOME?.trim() || (homeDir ? path.join(homeDir, '.local', 'share') : '')
-    )
+    const configured = isFlatpak()
+        ? process.env.HOST_XDG_DATA_HOME?.trim()
+        : process.env.XDG_DATA_HOME?.trim()
+    return configured || (homeDir ? path.join(homeDir, '.local', 'share') : '')
 }
 
+/** The data dirs of the host session, where other apps' .desktop files and icons live. */
 export function getXdgDataDirs(): string[] {
+    if (isFlatpak()) return FLATPAK_HOST_DATA_DIRS
     const raw = process.env.XDG_DATA_DIRS?.trim() || '/usr/local/share:/usr/share'
     return raw.split(':').filter(Boolean)
 }

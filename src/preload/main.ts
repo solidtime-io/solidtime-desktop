@@ -71,6 +71,7 @@ if (process.contextIsolated || true) {
                 return () => ipcRenderer.removeListener('idleDialogResponse', listener)
             },
             getActivityTrackingSupport: () => ipcRenderer.invoke('getActivityTrackingSupport'),
+            isFlatpak: Boolean(process.env.FLATPAK_ID),
             getSettings: () => ipcRenderer.invoke('getSettings'),
             updateSettings: (settings) => ipcRenderer.invoke('updateSettings', settings),
             checkScreenRecordingPermission: () =>
