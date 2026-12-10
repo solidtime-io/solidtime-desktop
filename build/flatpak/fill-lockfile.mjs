@@ -15,8 +15,7 @@ const missing = Object.entries(lock.packages).filter(
 
 async function fill([key, entry]) {
     // Aliased packages (npm:foo@x) keep the real package name in `name`.
-    const name =
-        entry.name ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
+    const name = entry.name ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
     const response = await fetch(`${registry}/${name.replace('/', '%2f')}/${entry.version}`)
     if (!response.ok) {
         throw new Error(`${name}@${entry.version}: registry responded with ${response.status}`)
