@@ -26,8 +26,8 @@ describe('host XDG data dirs', () => {
     })
 
     it('reads the host dirs instead of the sandbox runtime inside Flatpak', () => {
-        vi.stubEnv('FLATPAK_ID', 'io.solidtime.desktop')
-        vi.stubEnv('XDG_DATA_HOME', '/home/tester/.var/app/io.solidtime.desktop/data')
+        vi.stubEnv('FLATPAK_ID', 'io.solidtime.Solidtime')
+        vi.stubEnv('XDG_DATA_HOME', '/home/tester/.var/app/io.solidtime.Solidtime/data')
         vi.stubEnv('XDG_DATA_DIRS', '/app/share:/usr/share')
         vi.stubEnv('HOST_XDG_DATA_HOME', '')
 
@@ -40,7 +40,7 @@ describe('host XDG data dirs', () => {
     })
 
     it('honours the host data home Flatpak passes through', () => {
-        vi.stubEnv('FLATPAK_ID', 'io.solidtime.desktop')
+        vi.stubEnv('FLATPAK_ID', 'io.solidtime.Solidtime')
         vi.stubEnv('HOST_XDG_DATA_HOME', '/home/tester/custom-data')
 
         expect(getXdgDataHome()).toBe('/home/tester/custom-data')

@@ -62,9 +62,9 @@ describe.skipIf(!hasDbusSession)('KWinBackend DBus integration', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let callerBus: any
 
-    const SERVICE_NAME = 'io.solidtime.desktop.ActivityTracker'
-    const OBJECT_PATH = '/io/solidtime/desktop/ActivityTracker'
-    const INTERFACE_NAME = 'io.solidtime.desktop.ActivityTracker'
+    const SERVICE_NAME = 'io.solidtime.Solidtime.ActivityTracker'
+    const OBJECT_PATH = '/io/solidtime/Solidtime/ActivityTracker'
+    const INTERFACE_NAME = 'io.solidtime.Solidtime.ActivityTracker'
 
     beforeAll(async () => {
         dbusModule = await import('dbus-next')

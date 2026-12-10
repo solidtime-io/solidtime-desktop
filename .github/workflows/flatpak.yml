@@ -11,10 +11,19 @@ on:
 
 jobs:
     flatpak:
-        runs-on: ubuntu-latest
+        name: flatpak (${{ matrix.arch }})
+        runs-on: ${{ matrix.runner }}
         timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: x86_64
+                      runner: ubuntu-latest
+                    - arch: aarch64
+                      runner: ubuntu-24.04-arm
         container:
-            image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+            image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
             options: --privileged
 
         steps:
@@ -36,6 +45,7 @@ jobs:
             - name: 'Build Flatpak'
               uses: flatpak/flatpak-github-actions/flatpak-builder@v6
               with:
-                  bundle: solidtime.flatpak
-                  manifest-path: build/flatpak/io.solidtime.desktop.yml
-                  cache-key: flatpak-builder-${{ hashFiles('package-lock.json') }}
+                  bundle: solidtime-${{ matrix.arch }}.flatpak
+                  manifest-path: build/flatpak/io.solidtime.Solidtime.yml
+                  arch: ${{ matrix.arch }}
+                  cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('package-lock.json') }}
