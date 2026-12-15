@@ -86,7 +86,7 @@ const updatePreferenceChanged = computed(
 <template>
     <TooltipProvider :ignoreNonKeyboardFocus="true">
         <div
-            class="w-12 bg-background border-r border-border-primary flex flex-col items-center py-3"
+            class="w-12 bg-background flex flex-col items-center py-3"
             data-testid="sidebar-navigation">
             <Tooltip v-for="item in navItems" :key="item.path">
                 <TooltipTrigger asChild>
