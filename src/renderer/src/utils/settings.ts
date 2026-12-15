@@ -11,6 +11,7 @@ export interface AppSettings {
     errorReportingEnabled: boolean
     updateChannel: UpdateChannel
     autoInstallUpdatesEnabled: boolean
+    activityRetentionDays: number
 }
 
 // Reactive settings that sync with the database
@@ -22,6 +23,8 @@ export const activityTrackingEnabled = ref(false) // Off by default
 export const errorReportingEnabled = ref(false) // Off by default
 export const updateChannel = ref<UpdateChannel>('stable')
 export const autoInstallUpdatesEnabled = ref(true)
+/** Days recorded activity is kept; 0 keeps it forever */
+export const activityRetentionDays = ref(365)
 
 let isInitialized = false
 
@@ -42,6 +45,7 @@ export async function initializeSettings() {
             errorReportingEnabled.value = result.data.errorReportingEnabled
             updateChannel.value = result.data.updateChannel
             autoInstallUpdatesEnabled.value = result.data.autoInstallUpdatesEnabled
+            activityRetentionDays.value = result.data.activityRetentionDays
         }
 
         isInitialized = true
@@ -85,6 +89,12 @@ export async function initializeSettings() {
             updateSetting({ autoInstallUpdatesEnabled: value })
             // Also notify main so install-on-quit is applied immediately
             window.electronAPI.updateAutoInstallUpdates(value)
+        })
+
+        watch(activityRetentionDays, async (value) => {
+            await updateSetting({ activityRetentionDays: value })
+            // Clean up right away instead of at the next daily run
+            await window.electronAPI.cleanupOldActivity()
         })
     } catch (error) {
         console.error('Failed to initialize settings:', error)

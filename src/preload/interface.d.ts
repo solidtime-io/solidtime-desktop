@@ -9,6 +9,8 @@ export interface AppSettings {
     errorReportingEnabled: boolean
     updateChannel: UpdateChannel
     autoInstallUpdatesEnabled: boolean
+    /** Days recorded activity is kept; 0 keeps it forever */
+    activityRetentionDays: number
 }
 
 export interface ReleaseInfo {
@@ -143,6 +145,11 @@ export interface IElectronAPI {
         enabled: boolean
     ) => Promise<{ success: boolean; appliesToCurrentUpdate: boolean; error?: string }>
     listReleases: () => Promise<{ success: boolean; releases?: ReleaseInfo[]; error?: string }>
+    cleanupOldActivity: () => Promise<{
+        success: boolean
+        data?: { deletedRows: number }
+        error?: string
+    }>
     downloadVersion: (tag: string) => Promise<{ success: boolean; error?: string }>
     onUpdateNotAvailable: (callback: () => void) => void
     installUpdate: () => void

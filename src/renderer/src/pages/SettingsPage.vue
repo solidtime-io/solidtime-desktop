@@ -30,6 +30,7 @@ import {
     errorReportingEnabled,
     updateChannel,
     autoInstallUpdatesEnabled,
+    activityRetentionDays,
 } from '../utils/settings.ts'
 import { updateInstallsAutomatically, updateReady, updateVersion } from '../utils/appUpdate.ts'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -126,6 +127,19 @@ const { mutate: deleteActivityPeriodsInRange, isPending: isDeletingActivityPerio
 const { mutate: clearIconCache, isPending: isDeletingIconCache } = useClearIconCacheMutation()
 
 // Time-range dropdown state
+// Select values are strings; the setting is a number of days, 0 for forever
+const ACTIVITY_RETENTION_OPTIONS = [
+    { value: '30', label: '1 month' },
+    { value: '90', label: '3 months' },
+    { value: '180', label: '6 months' },
+    { value: '365', label: '1 year' },
+    { value: '0', label: 'Forever' },
+]
+const activityRetentionModel = computed({
+    get: () => String(activityRetentionDays.value),
+    set: (value: string) => (activityRetentionDays.value = Number(value)),
+})
+
 const showWindowActivitiesDropdown = ref(false)
 const showActivityPeriodsDropdown = ref(false)
 
@@ -746,6 +760,23 @@ watch(activityTrackingEnabled, (enabled) => {
             </SettingsGroup>
 
             <SettingsGroup title="Data Management" :icon="CircleStackIcon">
+                <SettingsRow
+                    title="Keep activity for"
+                    description="Older window activity and idle history is deleted automatically. Time entries are not affected.">
+                    <Select id="activityRetention" v-model="activityRetentionModel">
+                        <SelectTrigger class="w-40" aria-label="Keep activity for">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="option in ACTIVITY_RETENTION_OPTIONS"
+                                :key="option.value"
+                                :value="option.value">
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </SettingsRow>
                 <SettingsRow
                     title="Window Activities"
                     description="Delete all tracked window activities and application usage data">

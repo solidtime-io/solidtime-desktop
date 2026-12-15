@@ -33,6 +33,7 @@ if (process.contextIsolated || true) {
             updateAutoInstallUpdates: (enabled: boolean) =>
                 ipcRenderer.invoke('updateAutoInstallUpdates', enabled),
             listReleases: () => ipcRenderer.invoke('listReleases'),
+            cleanupOldActivity: () => ipcRenderer.invoke('cleanupOldActivity'),
             downloadVersion: (tag: string) => ipcRenderer.invoke('downloadVersion', tag),
             onUpdateNotAvailable: (callback) =>
                 ipcRenderer.on('updateNotAvailable', () => callback()),

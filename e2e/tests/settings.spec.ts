@@ -130,6 +130,58 @@ test.describe('Settings page - Data Management', () => {
     })
 })
 
+test.describe('Settings page - activity retention', () => {
+    const DAY = 24 * 60 * 60 * 1000
+
+    async function seedActivityDaysAgo(page: Page, daysAgo: number, appName: string) {
+        const start = Date.now() - daysAgo * DAY
+        await page.evaluate(
+            (row) => window.electron.ipcRenderer.invoke('e2eInsertWindowActivities', [row]),
+            {
+                timestamp: new Date(start).toISOString(),
+                end: new Date(start + 60_000).toISOString(),
+                durationSeconds: 60,
+                appName,
+                windowTitle: 'Window',
+                url: null,
+            }
+        )
+    }
+
+    async function recordedApps(page: Page, daysBack: number): Promise<string[]> {
+        const stats = await page.evaluate(
+            (range) => window.electronAPI.getWindowActivityStats(range.start, range.end),
+            {
+                start: new Date(Date.now() - daysBack * DAY).toISOString(),
+                end: new Date().toISOString(),
+            }
+        )
+        return stats.map((stat) => stat.appName).sort()
+    }
+
+    test('keeps a year by default and deletes older activity when the setting is lowered', async ({
+        page,
+    }) => {
+        await openSettings(page)
+        expect(await storedSetting(page, 'activityRetentionDays')).toBe(365)
+        await expect(page.getByRole('combobox', { name: 'Keep activity for' })).toHaveText('1 year')
+
+        await seedActivityDaysAgo(page, 400, 'Ancient')
+        await seedActivityDaysAgo(page, 60, 'Older')
+        await seedActivityDaysAgo(page, 5, 'Recent')
+
+        // The default year only removes what's older than a year
+        await page.evaluate(() => window.electronAPI.cleanupOldActivity())
+        expect(await recordedApps(page, 500)).toEqual(['Older', 'Recent'])
+
+        // Choosing a month cleans up right away
+        await page.getByRole('combobox', { name: 'Keep activity for' }).click()
+        await page.getByRole('option', { name: '1 month' }).click()
+        await expect.poll(() => storedSetting(page, 'activityRetentionDays')).toBe(30)
+        await expect.poll(() => recordedApps(page, 500)).toEqual(['Recent'])
+    })
+})
+
 type StoredSettings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>['data']
 
 async function storedSetting<K extends keyof NonNullable<StoredSettings>>(page: Page, key: K) {

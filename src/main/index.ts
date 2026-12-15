@@ -16,6 +16,7 @@ import { initializeIdleMonitor } from './idleMonitor'
 import { runMigrations } from './db/migrate'
 import { registerActivityPeriodListeners } from './activityPeriods'
 import { registerSettingsListeners, getErrorReportingEnabledAtStartup } from './settings'
+import { registerActivityCleanup } from './activityCleanup'
 import { initializeActivityTracker, stopActivityTracking } from './activityTracker'
 import { registerWindowActivitiesHandlers } from './windowActivities'
 import { registerAppIconHandlers } from './appIcons'
@@ -165,6 +166,7 @@ app.whenReady().then(async () => {
     // Register IPC handlers
     registerActivityPeriodListeners()
     registerSettingsListeners()
+    registerActivityCleanup()
     registerWindowActivitiesHandlers()
     registerAppIconHandlers()
     registerXWinExtensionHandlers()
