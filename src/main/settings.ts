@@ -1,4 +1,10 @@
 import { app, ipcMain } from 'electron'
+import {
+    DEFAULT_ACTIVITY_RETENTION_DAYS,
+    isActivityRetentionDays,
+    parseActivityRetentionDays,
+    type ActivityRetentionDays,
+} from './activityRetention'
 import { client, db } from './db/client'
 import { settings } from './db/schema'
 import { eq } from 'drizzle-orm'
@@ -16,6 +22,8 @@ export interface AppSettings {
     errorReportingEnabled: boolean
     updateChannel: UpdateChannel
     autoInstallUpdatesEnabled: boolean
+    /** Days recorded activity is kept; 0 keeps it forever */
+    activityRetentionDays: ActivityRetentionDays
 }
 
 /**
@@ -40,6 +48,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     errorReportingEnabled: false, // Off by default for privacy
     updateChannel: defaultUpdateChannel(),
     autoInstallUpdatesEnabled: true,
+    activityRetentionDays: DEFAULT_ACTIVITY_RETENTION_DAYS,
 }
 
 // Setting keys used in the database
@@ -52,6 +61,7 @@ const SETTING_KEYS = {
     ERROR_REPORTING_ENABLED: 'error_reporting_enabled',
     UPDATE_CHANNEL: 'update_channel',
     AUTO_INSTALL_UPDATES_ENABLED: 'auto_install_updates_enabled',
+    ACTIVITY_RETENTION_DAYS: 'activity_retention_days',
 } as const
 
 /**
@@ -151,6 +161,7 @@ export async function getAppSettings(): Promise<AppSettings> {
             errorReportingEnabled,
             updateChannel,
             autoInstallUpdatesEnabled,
+            activityRetentionDays,
         ] = await Promise.all([
             getSetting(SETTING_KEYS.WIDGET_ACTIVATED),
             getSetting(SETTING_KEYS.TRAY_TIMER_ACTIVATED),
@@ -160,6 +171,7 @@ export async function getAppSettings(): Promise<AppSettings> {
             getSetting(SETTING_KEYS.ERROR_REPORTING_ENABLED),
             getSetting(SETTING_KEYS.UPDATE_CHANNEL),
             getSetting(SETTING_KEYS.AUTO_INSTALL_UPDATES_ENABLED),
+            getSetting(SETTING_KEYS.ACTIVITY_RETENTION_DAYS),
         ])
 
         return {
@@ -192,6 +204,7 @@ export async function getAppSettings(): Promise<AppSettings> {
                 autoInstallUpdatesEnabled !== null
                     ? autoInstallUpdatesEnabled === 'true'
                     : DEFAULT_SETTINGS.autoInstallUpdatesEnabled,
+            activityRetentionDays: parseActivityRetentionDays(activityRetentionDays),
         }
     } catch (error) {
         console.error('Failed to get app settings, using defaults:', error)
@@ -274,6 +287,18 @@ export async function updateAppSettings(
                 setSetting(
                     SETTING_KEYS.AUTO_INSTALL_UPDATES_ENABLED,
                     String(partialSettings.autoInstallUpdatesEnabled)
+                )
+            )
+        }
+
+        if (
+            partialSettings.activityRetentionDays !== undefined &&
+            isActivityRetentionDays(partialSettings.activityRetentionDays)
+        ) {
+            promises.push(
+                setSetting(
+                    SETTING_KEYS.ACTIVITY_RETENTION_DAYS,
+                    String(partialSettings.activityRetentionDays)
                 )
             )
         }
