@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { AccordionContent, AccordionItem, AccordionTrigger, Progress } from '@solidtime/ui'
-import { ref, watch } from 'vue'
 
 interface LabelItem {
     label: string | null
@@ -22,9 +22,25 @@ interface Props {
     icon: string | null
     /** Dense row for a side column: flat divider instead of a card, small icon, tight text. */
     compact?: boolean
+    /** Bar fill from 0 to 100; defaults to the app's share of the total. */
+    barValue?: number
+    /** Bar color, e.g. the app's icon color as in the activity chart. */
+    barColor?: string
 }
 
-const props = withDefaults(defineProps<Props>(), { compact: false })
+const props = withDefaults(defineProps<Props>(), {
+    compact: false,
+    barValue: undefined,
+    barColor: undefined,
+})
+
+// Only the top window titles / URLs until the user asks for all of them
+const VISIBLE_ITEMS = 10
+const showAllItems = ref(false)
+const visibleItems = computed(() =>
+    showAllItems.value ? props.app.items : props.app.items.slice(0, VISIBLE_ITEMS)
+)
+const hiddenItemCount = computed(() => props.app.items.length - visibleItems.value.length)
 
 // Fall back to the letter placeholder when the icon data can't be decoded
 const iconFailed = ref(false)
@@ -41,13 +57,17 @@ watch(
         :value="app.appName"
         :class="
             compact
-                ? 'border-b border-card-background-separator last:border-b-0'
-                : 'rounded-lg border border-card-background-separator overflow-hidden'
+                ? 'border-b border-transparent'
+                : 'rounded-lg border border-card-border overflow-hidden'
         "
         data-testid="statistics-app">
         <AccordionTrigger
             class="hover:no-underline [&[data-state=open]>div>.chevron]:rotate-180"
-            :class="compact ? 'pl-3 pr-3 py-2' : 'pl-3 pr-6 py-3'">
+            :class="
+                compact
+                    ? 'mx-1.5 px-1.5 py-2 rounded-md hover:bg-card-background-active'
+                    : 'pl-3 pr-6 py-3'
+            ">
             <!-- Application Header -->
             <div class="w-full min-w-0">
                 <div class="flex justify-between items-center">
@@ -83,7 +103,8 @@ watch(
                             </h3>
 
                             <Progress
-                                :modelValue="Math.min(app.percentage, 100)"
+                                :modelValue="Math.min(barValue ?? app.percentage, 100)"
+                                :color="barColor"
                                 class="w-full"
                                 :class="compact ? 'h-1' : ''" />
                         </div>
@@ -125,11 +146,12 @@ watch(
 
         <AccordionContent class="pb-0">
             <!-- Window Titles / URLs -->
-            <div
-                class="border-t border-card-background-separator"
-                :class="compact ? 'py-2 px-3' : 'py-3 px-4'">
+            <div :class="compact ? 'py-2 px-3' : 'py-3 px-4 border-t border-card-border'">
                 <div :class="compact ? 'space-y-1' : 'space-y-1.5'">
-                    <div v-for="(item, index) in app.items" :key="index">
+                    <div
+                        v-for="(item, index) in visibleItems"
+                        :key="index"
+                        data-testid="statistics-app-item">
                         <div class="flex justify-between items-start gap-3">
                             <span
                                 class="text-text-primary flex-1 mr-2 break-all"
@@ -149,6 +171,15 @@ watch(
                         </div>
                     </div>
                 </div>
+                <button
+                    v-if="hiddenItemCount > 0 || showAllItems"
+                    type="button"
+                    class="mt-2 font-medium text-text-secondary hover:text-text-primary"
+                    :class="compact ? 'text-[10px]' : 'text-xs'"
+                    data-testid="statistics-app-show-all"
+                    @click="showAllItems = !showAllItems">
+                    {{ showAllItems ? 'Show less' : `Show all ${app.items.length}` }}
+                </button>
             </div>
         </AccordionContent>
     </AccordionItem>

@@ -87,7 +87,7 @@ const columns = computed(() =>
     <div class="flex flex-col sm:flex-row sm:gap-4">
         <TooltipProvider :delayDuration="0" :skipDelayDuration="0">
             <div class="w-full sm:flex-1 min-w-0" data-testid="activity-history-chart">
-                <div class="flex h-[182px] border-b border-card-background-separator">
+                <div class="flex h-[182px] border-b border-card-border">
                     <Tooltip v-for="column in columns" :key="column.day.date">
                         <TooltipTrigger asChild>
                             <div
@@ -123,7 +123,7 @@ const columns = computed(() =>
                                 </div>
                                 <div
                                     v-if="column.segments.length"
-                                    class="mt-1.5 pt-1.5 space-y-0.5 border-t border-card-background-separator">
+                                    class="mt-1.5 pt-1.5 space-y-0.5 border-t border-card-border">
                                     <div
                                         v-for="segment in column.segments"
                                         :key="segment.name"

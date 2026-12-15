@@ -13,6 +13,20 @@ function activity(
     return { timestamp, durationSeconds, appName, url, windowTitle }
 }
 
+const BASE = Date.parse('2026-12-01T09:00:00.000Z')
+const at = (minutes: number) => new Date(BASE + minutes * 60_000).toISOString()
+const FIFTEEN_MINUTES = 15 * 60_000
+
+function span(startMin: number, endMin: number, appName: string) {
+    return {
+        timestamp: at(startMin),
+        durationSeconds: (endMin - startMin) * 60,
+        appName,
+        url: null,
+        windowTitle: 'Window',
+    }
+}
+
 describe('bucketizeActivityPeriods', () => {
     const now = new Date('2026-07-14T12:00:00.000Z')
 
@@ -52,7 +66,7 @@ describe('bucketizeActivityPeriods', () => {
         ])
     })
 
-    it('aggregates the top 5 activities per bucket, counting boundary starts in both buckets', () => {
+    it('aggregates the top 5 activities per bucket', () => {
         const activities = [
             activity('2026-07-14T09:01:00.000Z', 60, 'Code', 'a.ts'),
             activity('2026-07-14T09:02:00.000Z', 30, 'Code', 'a.ts'),
@@ -61,7 +75,7 @@ describe('bucketizeActivityPeriods', () => {
             activity('2026-07-14T09:05:00.000Z', 5, 'Slack', 'Untitled'),
             activity('2026-07-14T09:06:00.000Z', 4, 'Mail'),
             activity('2026-07-14T09:07:00.000Z', 3, 'Notes'),
-            // exactly on the 09:15 boundary: inclusive end, so it counts for both buckets
+            // Starts exactly on the 09:15 boundary, so it only covers the second bucket
             activity('2026-07-14T09:15:00.000Z', 1, 'Terminal'),
         ]
         const result = bucketizeActivityPeriods(
@@ -98,5 +112,60 @@ describe('bucketizeActivityPeriods', () => {
                 windowActivities: [{ appName: 'Code', label: 'Doc', count: 30 }],
             },
         ])
+    })
+
+    it('shows a long window session in every bucket it spans', () => {
+        const buckets = bucketizeActivityPeriods(
+            [{ start: at(0), end: at(60), isIdle: false }],
+            [span(0, 60, 'Zed')],
+            new Date(BASE + 120 * 60_000),
+            FIFTEEN_MINUTES
+        )
+        expect(buckets).toHaveLength(4)
+        for (const bucket of buckets) {
+            expect(bucket.windowActivities).toEqual([
+                { appName: 'Zed', label: 'Window', count: 15 * 60 },
+            ])
+        }
+    })
+
+    it('counts an activity starting on a bucket edge only in the bucket it starts', () => {
+        const buckets = bucketizeActivityPeriods(
+            [{ start: at(0), end: at(30), isIdle: false }],
+            [span(0, 15, 'Zed'), span(15, 30, 'Mail')],
+            new Date(BASE + 120 * 60_000),
+            FIFTEEN_MINUTES
+        )
+        expect(buckets.map((b) => b.windowActivities?.map((a) => a.appName))).toEqual([
+            ['Zed'],
+            ['Mail'],
+        ])
+    })
+
+    it('weights apps by how much of the bucket they cover', () => {
+        const buckets = bucketizeActivityPeriods(
+            [{ start: at(0), end: at(15), isIdle: false }],
+            [span(-50, 5, 'Zed'), span(5, 15, 'Mail')],
+            new Date(BASE + 120 * 60_000),
+            FIFTEEN_MINUTES
+        )
+        expect(buckets[0].windowActivities).toEqual([
+            { appName: 'Mail', label: 'Window', count: 10 * 60 },
+            { appName: 'Zed', label: 'Window', count: 5 * 60 },
+        ])
+    })
+
+    it('marks a bucket idle when idle time is the majority', () => {
+        const buckets = bucketizeActivityPeriods(
+            [
+                { start: at(0), end: at(5), isIdle: false },
+                { start: at(5), end: at(15), isIdle: true },
+            ],
+            [],
+            new Date(BASE + 120 * 60_000),
+            FIFTEEN_MINUTES
+        )
+        expect(buckets).toHaveLength(1)
+        expect(buckets[0].isIdle).toBe(true)
     })
 })

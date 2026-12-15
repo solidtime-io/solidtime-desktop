@@ -3,7 +3,6 @@ import {
     Button,
     PrimaryButton,
     SecondaryButton,
-    Checkbox,
     LoadingSpinner,
     Modal,
     DropdownMenu,
@@ -15,6 +14,8 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    Switch,
+    TextInput,
 } from '@solidtime/ui'
 import { themeSetting } from '../utils/theme.ts'
 import { groupSimilarTimeEntriesSetting } from '../utils/timeEntryGrouping.ts'
@@ -43,7 +44,18 @@ import {
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { dayjs } from '../utils/dayjs.ts'
-import { EllipsisVerticalIcon } from '@heroicons/vue/24/outline'
+import {
+    ArrowPathIcon,
+    CircleStackIcon,
+    ClockIcon,
+    EllipsisVerticalIcon,
+    PaintBrushIcon,
+    ShieldCheckIcon,
+    UserCircleIcon,
+} from '@heroicons/vue/24/outline'
+import SettingsGroup from '../components/SettingsGroup.vue'
+import SettingsRow from '../components/SettingsRow.vue'
+import ActivityRulesSection from '../components/ActivityRulesSection.vue'
 
 type LinuxXWinExtensionStatus = {
     applicable: boolean
@@ -405,9 +417,27 @@ watch(idleDetectionEnabled, (enabled) => {
     window.electronAPI.updateIdleDetectionEnabled(enabled)
 })
 
+// The field keeps what's typed; only whole minutes from 1 to 60 are applied (saving and
+// notifying the main process happens in utils/settings.ts). Anything else is flagged, and
+// the field goes back to the value in effect when it loses focus.
+const idleThresholdDraft = ref(String(idleThresholdMinutes.value))
+const idleThresholdInvalid = ref(false)
 watch(idleThresholdMinutes, (minutes) => {
-    window.electronAPI.updateIdleThreshold(minutes)
+    idleThresholdDraft.value = String(minutes)
+    idleThresholdInvalid.value = false
 })
+
+function setIdleThreshold(value: unknown) {
+    idleThresholdDraft.value = String(value ?? '')
+    const minutes = Number(value)
+    idleThresholdInvalid.value = !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 60)
+    if (!idleThresholdInvalid.value) idleThresholdMinutes.value = minutes
+}
+
+function resetIdleThresholdDraft() {
+    idleThresholdDraft.value = String(idleThresholdMinutes.value)
+    idleThresholdInvalid.value = false
+}
 
 // Watch for activity tracking setting changes and notify main process
 watch(activityTrackingEnabled, (enabled) => {
@@ -424,244 +454,245 @@ watch(activityTrackingEnabled, (enabled) => {
         <div class="max-w-4xl mx-auto p-8">
             <h1 class="text-2xl font-semibold mb-8">Settings</h1>
 
-            <div
-                class="bg-card-background rounded-lg border border-card-background-separator p-6 mb-6">
-                <div class="mb-4 text-lg font-medium">User Information</div>
-                <div v-if="myData" class="flex justify-between items-center">
-                    <div class="flex items-center space-x-4">
+            <SettingsGroup title="Account" :icon="UserCircleIcon">
+                <div v-if="myData" class="flex items-center justify-between gap-6 px-4 py-3">
+                    <div class="flex min-w-0 items-center gap-3">
                         <img
                             :src="myData.profile_photo_url"
-                            class="rounded-full w-14 h-14 object-cover"
+                            class="h-10 w-10 shrink-0 rounded-full object-cover"
                             alt="Profile image" />
-                        <div>
-                            <div class="text-sm text-muted-foreground py-0.5">
-                                <strong>Name:</strong> {{ myData.name }}
-                            </div>
-                            <div class="text-sm text-muted-foreground py-0.5">
-                                <strong>Email:</strong> {{ myData.email }}
+                        <div class="min-w-0">
+                            <div class="truncate text-sm font-medium">{{ myData.name }}</div>
+                            <div class="truncate text-xs text-muted-foreground">
+                                {{ myData.email }}
                             </div>
                         </div>
                     </div>
                     <PrimaryButton @click="onLogoutClick">Logout</PrimaryButton>
                 </div>
-            </div>
+            </SettingsGroup>
 
-            <div
-                class="bg-card-background rounded-lg border border-card-background-separator p-6 mb-6">
-                <div class="mb-4 text-lg font-medium">Appearance</div>
-                <div class="space-y-4">
-                    <div class="flex flex-col space-y-1">
-                        <label for="theme" class="text-sm">Theme</label>
-                        <Select id="theme" v-model="themeSetting">
-                            <SelectTrigger class="w-48">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="system">System</SelectItem>
-                                <SelectItem value="light">Light</SelectItem>
-                                <SelectItem value="dark">Dark</SelectItem>
-                            </SelectContent>
-                        </Select>
+            <SettingsGroup title="Appearance" :icon="PaintBrushIcon">
+                <SettingsRow title="Theme">
+                    <template v-if="themeSetting === 'system'" #description>
+                        System default: {{ preferredColor }}
+                    </template>
+                    <Select id="theme" v-model="themeSetting">
+                        <SelectTrigger class="w-40">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="system">System</SelectItem>
+                            <SelectItem value="light">Light</SelectItem>
+                            <SelectItem value="dark">Dark</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </SettingsRow>
+                <SettingsRow
+                    as="label"
+                    title="Group similar time entries"
+                    description="Combine entries with the same description and project in the list">
+                    <Switch
+                        v-model="groupSimilarTimeEntriesSetting"
+                        name="group_similar_time_entries" />
+                </SettingsRow>
+                <SettingsRow
+                    as="label"
+                    title="Show Timetracker Widget"
+                    description="A small floating window with the running timer">
+                    <Switch v-model="isWidgetActivated" name="remember" />
+                </SettingsRow>
+                <SettingsRow
+                    as="label"
+                    title="Show Tray / Menu Bar Timer"
+                    description="The running timer in the system tray or menu bar">
+                    <Switch v-model="isTrayTimerActivated" name="tray_timer" />
+                </SettingsRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Tracking" :icon="ClockIcon">
+                <SettingsRow
+                    as="label"
+                    title="Enable Idle Detection"
+                    description="Ask what to do with the time you were away while a timer runs">
+                    <Switch v-model="idleDetectionEnabled" name="idleDetection" />
+                </SettingsRow>
+                <!-- Always shown: idle time is left out of activity even without the prompt -->
+                <SettingsRow title="Idle threshold">
+                    <template #description>
                         <span
-                            v-if="themeSetting === 'system'"
-                            class="text-xs text-muted-foreground">
-                            System default: {{ preferredColor }}
+                            id="idleThresholdHint"
+                            :class="idleThresholdInvalid ? 'text-red-600 dark:text-red-400' : ''">
+                            {{
+                                idleThresholdInvalid
+                                    ? `Enter whole minutes from 1 to 60. Still using ${idleThresholdMinutes}.`
+                                    : 'Minutes without input before you count as away (1 to 60)'
+                            }}
                         </span>
-                    </div>
-                    <label class="flex items-center">
-                        <Checkbox
-                            v-model:checked="groupSimilarTimeEntriesSetting"
-                            name="group_similar_time_entries" />
-                        <span class="ms-2 text-sm">Group similar time entries</span>
-                    </label>
-                    <label class="flex items-center">
-                        <Checkbox v-model:checked="isWidgetActivated" name="remember" />
-                        <span class="ms-2 text-sm">Show Timetracker Widget</span>
-                    </label>
-                    <label class="flex items-center">
-                        <Checkbox v-model:checked="isTrayTimerActivated" name="tray_timer" />
-                        <span class="ms-2 text-sm">Show Tray / Menu Bar Timer</span>
-                    </label>
-                </div>
-            </div>
-
-            <div
-                class="bg-card-background rounded-lg border border-card-background-separator p-6 mb-6">
-                <div class="mb-4 text-lg font-medium">Tracking</div>
-                <div class="space-y-4">
-                    <label class="flex items-center">
-                        <Checkbox v-model:checked="idleDetectionEnabled" name="idleDetection" />
-                        <span class="ms-2 text-sm">Enable Idle Detection</span>
-                    </label>
-                    <div v-if="idleDetectionEnabled" class="ml-6 flex items-center space-x-2">
-                        <label for="idleThreshold" class="text-sm">Idle threshold (minutes):</label>
-                        <input
-                            id="idleThreshold"
-                            v-model.number="idleThresholdMinutes"
-                            type="number"
-                            min="1"
-                            max="60"
-                            class="w-20 px-2 py-1 text-sm bg-card-background border border-card-background-separator rounded focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                    </div>
-                    <label
-                        class="flex items-center"
-                        :class="{ 'opacity-50': activityTrackingToggleDisabled }">
-                        <Checkbox
-                            v-model:checked="activityTrackingEnabled"
-                            :disabled="activityTrackingToggleDisabled"
-                            name="activityTracking" />
-                        <span class="ms-2 text-sm">Enable Window Activity Tracking</span>
-                    </label>
-                    <div v-if="!activityTrackingSupported" class="ml-6">
-                        <p class="text-xs text-yellow-700 dark:text-yellow-200">
+                    </template>
+                    <TextInput
+                        id="idleThreshold"
+                        :modelValue="idleThresholdDraft"
+                        aria-label="Idle threshold in minutes"
+                        aria-describedby="idleThresholdHint"
+                        :aria-invalid="idleThresholdInvalid"
+                        type="number"
+                        min="1"
+                        max="60"
+                        class="w-20"
+                        @update:model-value="setIdleThreshold"
+                        @blur="resetIdleThresholdDraft" />
+                </SettingsRow>
+                <SettingsRow
+                    as="label"
+                    title="Enable Window Activity Tracking"
+                    :disabled="activityTrackingToggleDisabled">
+                    <template #description>
+                        <span
+                            v-if="!activityTrackingSupported"
+                            class="text-yellow-700 dark:text-yellow-200">
                             {{ activityTrackingUnsupportedReason }}
-                        </p>
-                    </div>
-                    <div
-                        v-if="activityTrackingEnabled && activityTrackingSupported"
-                        class="ml-6 space-y-2">
-                        <div class="text-xs text-muted-foreground">
+                        </span>
+                        <template v-else>
                             Tracks the active window and application to show detailed activity in
-                            the calendar.
+                            the calendar
+                        </template>
+                    </template>
+                    <Switch
+                        v-model="activityTrackingEnabled"
+                        :disabled="activityTrackingToggleDisabled"
+                        name="activityTracking" />
+                </SettingsRow>
+                <div
+                    v-if="
+                        activityTrackingEnabled &&
+                        activityTrackingSupported &&
+                        (xWinExtensionStatus?.applicable || !hasPermission)
+                    "
+                    class="space-y-2 px-4 py-3">
+                    <div
+                        v-if="xWinExtensionStatus?.applicable"
+                        class="space-y-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3">
+                        <div class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
+                            GNOME Wayland detected
                         </div>
-                        <div
-                            v-if="xWinExtensionStatus?.applicable"
-                            class="space-y-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3">
-                            <div class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                                GNOME Wayland detected
-                            </div>
-                            <p class="text-xs text-muted-foreground">
-                                Some Wayland setups already work without extra steps. On GNOME
-                                Wayland, <code>x-win</code> relies on its GNOME extension for
-                                reliable window activity tracking.
-                            </p>
-                            <p
-                                v-if="xWinExtensionStatus.ready"
-                                class="text-xs font-medium text-green-400">
-                                The extension is installed and enabled. No further setup is needed.
-                            </p>
-                            <p
-                                v-else-if="!xWinExtensionStatus.installed"
-                                class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                                The extension is not installed yet.
-                            </p>
-                            <p
-                                v-else
-                                class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                                The extension is installed but not enabled yet. If you just
-                                installed it, log out of your GNOME session and sign back in first
-                                so the extension is loaded.
-                            </p>
-                            <div class="text-[11px] text-muted-foreground">
-                                Desktop: <strong>{{ xWinExtensionStatus.currentDesktop }}</strong>
-                                <span class="mx-1">•</span>
-                                Session: <strong>{{ xWinExtensionStatus.sessionType }}</strong>
-                            </div>
-                            <div v-if="xWinExtensionStatus.error" class="text-xs text-red-400">
-                                {{ xWinExtensionStatus.error }}
-                            </div>
-                            <div v-if="xWinActionError" class="text-xs text-red-400">
-                                {{ xWinActionError }}
-                            </div>
-                            <div v-if="xWinActionMessage" class="text-xs text-green-400">
-                                {{ xWinActionMessage }}
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <SecondaryButton
-                                    class="text-xs py-1 px-2"
-                                    :disabled="xWinStatusLoading || xWinActionLoading !== null"
-                                    @click="refreshXWinExtensionStatus">
-                                    {{ xWinStatusLoading ? 'Refreshing...' : 'Refresh Status' }}
-                                </SecondaryButton>
-                                <PrimaryButton
-                                    v-if="!xWinExtensionStatus.installed"
-                                    class="text-xs py-1 px-2"
-                                    :disabled="xWinActionLoading !== null"
-                                    @click="installXWinExtension">
-                                    <div class="flex items-center">
-                                        <LoadingSpinner
-                                            v-if="xWinActionLoading === 'install'"></LoadingSpinner>
-                                        <span>
-                                            {{
-                                                xWinActionLoading === 'install'
-                                                    ? 'Installing...'
-                                                    : 'Install Extension'
-                                            }}
-                                        </span>
-                                    </div>
-                                </PrimaryButton>
-                                <PrimaryButton
-                                    v-else-if="!xWinExtensionStatus.enabled"
-                                    class="text-xs py-1 px-2"
-                                    :disabled="xWinActionLoading !== null"
-                                    @click="enableXWinExtension">
-                                    <div class="flex items-center">
-                                        <LoadingSpinner
-                                            v-if="xWinActionLoading === 'enable'"></LoadingSpinner>
-                                        <span>
-                                            {{
-                                                xWinActionLoading === 'enable'
-                                                    ? 'Enabling...'
-                                                    : 'Enable Extension'
-                                            }}
-                                        </span>
-                                    </div>
-                                </PrimaryButton>
-                            </div>
-                            <p
-                                v-if="xWinExtensionNeedsSetup"
-                                class="text-[11px] text-muted-foreground">
-                                After installing the extension, log out and sign back in to your
-                                GNOME session. Then reopen solidtime and enable the extension here.
-                            </p>
-                            <p
-                                v-if="xWinExtensionNeedsSetup"
-                                class="text-xs text-yellow-700 dark:text-yellow-200">
-                                Activity tracking is enabled, but GNOME Wayland will not report the
-                                focused window until this extension is ready.
-                            </p>
+                        <p class="text-xs text-muted-foreground">
+                            Some Wayland setups already work without extra steps. On GNOME Wayland,
+                            <code>x-win</code> relies on its GNOME extension for reliable window
+                            activity tracking.
+                        </p>
+                        <p
+                            v-if="xWinExtensionStatus.ready"
+                            class="text-xs font-medium text-green-400">
+                            The extension is installed and enabled. No further setup is needed.
+                        </p>
+                        <p
+                            v-else-if="!xWinExtensionStatus.installed"
+                            class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
+                            The extension is not installed yet.
+                        </p>
+                        <p v-else class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
+                            The extension is installed but not enabled yet. If you just installed
+                            it, log out of your GNOME session and sign back in first so the
+                            extension is loaded.
+                        </p>
+                        <div class="text-[11px] text-muted-foreground">
+                            Desktop: <strong>{{ xWinExtensionStatus.currentDesktop }}</strong>
+                            <span class="mx-1">•</span>
+                            Session: <strong>{{ xWinExtensionStatus.sessionType }}</strong>
                         </div>
-                        <div v-if="!hasPermission && activityTrackingEnabled" class="space-y-2">
-                            <p class="text-xs text-yellow-700 dark:text-yellow-200">
-                                Screen Recording permission not granted. Activity tracking is
-                                enabled but window titles may not be captured.
-                            </p>
+                        <div v-if="xWinExtensionStatus.error" class="text-xs text-red-400">
+                            {{ xWinExtensionStatus.error }}
+                        </div>
+                        <div v-if="xWinActionError" class="text-xs text-red-400">
+                            {{ xWinActionError }}
+                        </div>
+                        <div v-if="xWinActionMessage" class="text-xs text-green-400">
+                            {{ xWinActionMessage }}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
                             <SecondaryButton
                                 class="text-xs py-1 px-2"
-                                @click="reopenPermissionModal">
-                                Grant Permission
+                                :disabled="xWinStatusLoading || xWinActionLoading !== null"
+                                @click="refreshXWinExtensionStatus">
+                                {{ xWinStatusLoading ? 'Refreshing...' : 'Refresh Status' }}
                             </SecondaryButton>
+                            <PrimaryButton
+                                v-if="!xWinExtensionStatus.installed"
+                                class="text-xs py-1 px-2"
+                                :disabled="xWinActionLoading !== null"
+                                @click="installXWinExtension">
+                                <div class="flex items-center">
+                                    <LoadingSpinner
+                                        v-if="xWinActionLoading === 'install'"></LoadingSpinner>
+                                    <span>
+                                        {{
+                                            xWinActionLoading === 'install'
+                                                ? 'Installing...'
+                                                : 'Install Extension'
+                                        }}
+                                    </span>
+                                </div>
+                            </PrimaryButton>
+                            <PrimaryButton
+                                v-else-if="!xWinExtensionStatus.enabled"
+                                class="text-xs py-1 px-2"
+                                :disabled="xWinActionLoading !== null"
+                                @click="enableXWinExtension">
+                                <div class="flex items-center">
+                                    <LoadingSpinner
+                                        v-if="xWinActionLoading === 'enable'"></LoadingSpinner>
+                                    <span>
+                                        {{
+                                            xWinActionLoading === 'enable'
+                                                ? 'Enabling...'
+                                                : 'Enable Extension'
+                                        }}
+                                    </span>
+                                </div>
+                            </PrimaryButton>
                         </div>
+                        <p v-if="xWinExtensionNeedsSetup" class="text-[11px] text-muted-foreground">
+                            After installing the extension, log out and sign back in to your GNOME
+                            session. Then reopen solidtime and enable the extension here.
+                        </p>
+                        <p
+                            v-if="xWinExtensionNeedsSetup"
+                            class="text-xs text-yellow-700 dark:text-yellow-200">
+                            Activity tracking is enabled, but GNOME Wayland will not report the
+                            focused window until this extension is ready.
+                        </p>
+                    </div>
+                    <div v-if="!hasPermission && activityTrackingEnabled" class="space-y-2">
+                        <p class="text-xs text-yellow-700 dark:text-yellow-200">
+                            Screen Recording permission not granted. Activity tracking is enabled
+                            but window titles may not be captured.
+                        </p>
+                        <SecondaryButton class="text-xs py-1 px-2" @click="reopenPermissionModal">
+                            Grant Permission
+                        </SecondaryButton>
                     </div>
                 </div>
-            </div>
+            </SettingsGroup>
 
-            <div
-                class="bg-card-background rounded-lg border border-card-background-separator p-6 mb-6">
-                <div class="mb-4 text-lg font-medium">Privacy</div>
-                <div class="space-y-4">
-                    <label class="flex items-center">
-                        <Checkbox v-model:checked="errorReportingEnabled" name="errorReporting" />
-                        <span class="ms-2 text-sm">Enable Error Reporting</span>
-                    </label>
-                    <div class="ml-6 text-xs text-muted-foreground">
-                        Sends crash and error diagnostics to Sentry. When an error occurs, this may
-                        include a privacy-masked replay of recent app activity. Replays are not sent
-                        for error-free sessions. Changes take effect after restarting the app.
-                    </div>
-                </div>
-            </div>
+            <ActivityRulesSection />
 
-            <div
-                class="bg-card-background rounded-lg border border-card-background-separator p-6 mb-6">
-                <div class="mb-4 text-lg font-medium">Updates</div>
-                <div v-if="appVersion" class="mb-4 text-sm text-muted-foreground">
-                    Current version: {{ appVersion }}
-                </div>
-                <div class="mb-4 flex flex-col space-y-1">
-                    <label for="updateChannel" class="text-sm">Update channel</label>
+            <SettingsGroup title="Privacy" :icon="ShieldCheckIcon">
+                <SettingsRow as="label" title="Enable Error Reporting">
+                    <template #description>
+                        Sends crash reports to Sentry, with a privacy-masked replay when an error
+                        occurs. Applies after a restart.
+                    </template>
+                    <Switch v-model="errorReportingEnabled" name="errorReporting" />
+                </SettingsRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Updates" :icon="ArrowPathIcon">
+                <SettingsRow
+                    title="Update channel"
+                    description="Beta receives pre-release versions early. Switching back to Stable installs the newest stable release, which may be a downgrade.">
                     <Select id="updateChannel" v-model="updateChannel">
-                        <SelectTrigger class="w-48">
+                        <SelectTrigger class="w-40">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -669,141 +700,124 @@ watch(activityTrackingEnabled, (enabled) => {
                             <SelectItem value="beta">Beta</SelectItem>
                         </SelectContent>
                     </Select>
-                    <span class="text-xs text-muted-foreground">
-                        Beta receives pre-release versions early. Switching back to Stable installs
-                        the newest stable release, which may be a downgrade.
-                    </span>
-                </div>
-                <label class="mb-4 flex items-center">
-                    <Checkbox v-model:checked="autoInstallUpdatesEnabled" name="autoInstall" />
-                    <span class="ms-2 text-sm">Install updates automatically when quitting</span>
-                </label>
-                <div v-if="updateReady" class="mb-2 text-sm text-text-primary">
-                    Update{{ updateVersion ? ` ${updateVersion}` : '' }} ready —
-                    {{ updateInstallMessage }}
-                    <span v-if="updatePreferenceChanged" class="text-text-tertiary">
-                        Your new preference applies to future updates.
-                    </span>
-                </div>
-                <div class="flex items-center space-x-4">
-                    <PrimaryButton v-if="updateReady" @click="installUpdate">
-                        Restart & Update
-                    </PrimaryButton>
-                    <SecondaryButton
-                        v-else
-                        :disabled="checkingForUpdate || downloadingUpdate"
-                        @click="triggerUpdate">
-                        <div class="flex items-center">
-                            <LoadingSpinner
-                                v-if="checkingForUpdate || downloadingUpdate"></LoadingSpinner>
-                            <span v-if="downloadingUpdate">Downloading update...</span>
-                            <span v-else>Check for updates</span>
-                        </div>
-                    </SecondaryButton>
-                    <div v-if="showUpdateNotAvailable" class="flex text-sm text-text-primary">
-                        No update available.
-                        <span v-if="showErrorOnUpdateRequest"
-                            >There was an error while fetching the update.</span
-                        >
+                </SettingsRow>
+                <SettingsRow as="label" title="Install updates automatically when quitting">
+                    <Switch v-model="autoInstallUpdatesEnabled" name="autoInstall" />
+                </SettingsRow>
+                <div class="space-y-2 px-4 py-3">
+                    <div v-if="appVersion" class="text-sm text-muted-foreground">
+                        Current version: {{ appVersion }}
                     </div>
-                    <button
-                        class="text-xs text-text-tertiary hover:text-text-primary transition-colors"
-                        @click="openVersionPicker">
-                        Other versions…
-                    </button>
+                    <div v-if="updateReady" class="text-sm text-text-primary">
+                        Update{{ updateVersion ? ` ${updateVersion}` : '' }} ready —
+                        {{ updateInstallMessage }}
+                        <span v-if="updatePreferenceChanged" class="text-text-tertiary">
+                            Your new preference applies to future updates.
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <PrimaryButton v-if="updateReady" @click="installUpdate">
+                            Restart & Update
+                        </PrimaryButton>
+                        <SecondaryButton
+                            v-else
+                            :disabled="checkingForUpdate || downloadingUpdate"
+                            @click="triggerUpdate">
+                            <div class="flex items-center">
+                                <LoadingSpinner
+                                    v-if="checkingForUpdate || downloadingUpdate"></LoadingSpinner>
+                                <span v-if="downloadingUpdate">Downloading update...</span>
+                                <span v-else>Check for updates</span>
+                            </div>
+                        </SecondaryButton>
+                        <div v-if="showUpdateNotAvailable" class="flex text-sm text-text-primary">
+                            No update available.
+                            <span v-if="showErrorOnUpdateRequest"
+                                >There was an error while fetching the update.</span
+                            >
+                        </div>
+                        <button
+                            class="text-xs text-text-tertiary hover:text-text-primary transition-colors"
+                            @click="openVersionPicker">
+                            Other versions…
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </SettingsGroup>
 
-            <div class="bg-card-background rounded-lg border border-card-background-separator p-6">
-                <div class="mb-4 text-lg font-medium">Data Management</div>
-                <div class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-sm font-medium">Window Activities</div>
-                            <div class="text-xs text-muted-foreground">
-                                Delete all tracked window activities and application usage data
-                            </div>
-                        </div>
-                        <div class="flex items-center">
-                            <Button
-                                variant="outline"
-                                class="rounded-r-none border-r-0"
-                                @click="showDeleteWindowActivitiesModal = true">
-                                Delete All
-                            </Button>
-                            <DropdownMenu v-model:open="showWindowActivitiesDropdown">
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        data-testid="window-activities-range-button"
-                                        class="rounded-l-none">
-                                        <EllipsisVerticalIcon class="w-4 h-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem
-                                        v-for="option in timeRangeOptions"
-                                        :key="option.label"
-                                        :data-testid="'wa-range-' + option.minutes"
-                                        class="cursor-pointer"
-                                        @click="openWindowActivitiesRangeModal(option)">
-                                        {{ option.label }}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-sm font-medium">Activity Periods</div>
-                            <div class="text-xs text-muted-foreground">
-                                Delete all idle and active period records
-                            </div>
-                        </div>
-                        <div class="flex items-center">
-                            <Button
-                                variant="outline"
-                                class="rounded-r-none border-r-0"
-                                @click="showDeleteActivityPeriodsModal = true">
-                                Delete All
-                            </Button>
-                            <DropdownMenu v-model:open="showActivityPeriodsDropdown">
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        data-testid="activity-periods-range-button"
-                                        class="rounded-l-none">
-                                        <EllipsisVerticalIcon class="w-4 h-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem
-                                        v-for="option in timeRangeOptions"
-                                        :key="option.label"
-                                        :data-testid="'ap-range-' + option.minutes"
-                                        class="cursor-pointer"
-                                        @click="openActivityPeriodsRangeModal(option)">
-                                        {{ option.label }}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-sm font-medium">Icon Cache</div>
-                            <div class="text-xs text-muted-foreground">
-                                Clear cached application icons
-                            </div>
-                        </div>
-                        <Button variant="outline" @click="showDeleteIconCacheModal = true">
-                            Clear Cache
+            <SettingsGroup title="Data Management" :icon="CircleStackIcon">
+                <SettingsRow
+                    title="Window Activities"
+                    description="Delete all tracked window activities and application usage data">
+                    <div class="flex items-center">
+                        <Button
+                            variant="outline"
+                            class="rounded-r-none border-r-0"
+                            @click="showDeleteWindowActivitiesModal = true">
+                            Delete All
                         </Button>
+                        <DropdownMenu v-model:open="showWindowActivitiesDropdown">
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    data-testid="window-activities-range-button"
+                                    class="rounded-l-none">
+                                    <EllipsisVerticalIcon class="w-4 h-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                    v-for="option in timeRangeOptions"
+                                    :key="option.label"
+                                    :data-testid="'wa-range-' + option.minutes"
+                                    class="cursor-pointer"
+                                    @click="openWindowActivitiesRangeModal(option)">
+                                    {{ option.label }}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
-                </div>
-            </div>
+                </SettingsRow>
+                <SettingsRow
+                    title="Activity Periods"
+                    description="Delete all idle and active period records">
+                    <div class="flex items-center">
+                        <Button
+                            variant="outline"
+                            class="rounded-r-none border-r-0"
+                            @click="showDeleteActivityPeriodsModal = true">
+                            Delete All
+                        </Button>
+                        <DropdownMenu v-model:open="showActivityPeriodsDropdown">
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    data-testid="activity-periods-range-button"
+                                    class="rounded-l-none">
+                                    <EllipsisVerticalIcon class="w-4 h-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                    v-for="option in timeRangeOptions"
+                                    :key="option.label"
+                                    :data-testid="'ap-range-' + option.minutes"
+                                    class="cursor-pointer"
+                                    @click="openActivityPeriodsRangeModal(option)">
+                                    {{ option.label }}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                </SettingsRow>
+                <SettingsRow title="Icon Cache" description="Clear cached application icons">
+                    <Button variant="outline" @click="showDeleteIconCacheModal = true">
+                        Clear Cache
+                    </Button>
+                </SettingsRow>
+            </SettingsGroup>
         </div>
     </div>
 

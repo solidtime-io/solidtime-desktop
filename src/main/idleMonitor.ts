@@ -50,16 +50,22 @@ export async function initializeIdleMonitor() {
     registerIdleMonitorListeners()
     registerPowerMonitorEvents()
 
-    // Start monitoring if idle detection is enabled (regardless of timer state)
-    if (idleDetectionEnabled) {
-        startIdleMonitoring()
-    }
+    // Active/idle periods are always recorded (the calendar's activity stripe
+    // depends on them); the setting only controls the "you were away" prompt
+    startIdleMonitoring()
 }
 
 function registerIdleMonitorListeners() {
     // Listen for idle threshold updates from renderer
     ipcMain.on('updateIdleThreshold', (_event, thresholdMinutes: number) => {
-        if (typeof thresholdMinutes === 'number' && thresholdMinutes > 0) {
+        // Fractions are allowed here (e2e tests use seconds-long thresholds); the stored
+        // setting is whole minutes, checked when settings are saved and loaded
+        if (
+            typeof thresholdMinutes === 'number' &&
+            Number.isFinite(thresholdMinutes) &&
+            thresholdMinutes > 0 &&
+            thresholdMinutes <= 60
+        ) {
             idleThreshold = thresholdMinutes * 60 // Convert minutes to seconds
             console.log('Idle threshold updated to:', idleThreshold, 'seconds')
         } else {
@@ -72,11 +78,6 @@ function registerIdleMonitorListeners() {
         console.log('Idle detection enabled:', enabled, idleThreshold)
 
         idleDetectionEnabled = enabled
-        if (!enabled && idleCheckInterval) {
-            stopIdleMonitoring()
-        } else if (enabled && !idleCheckInterval) {
-            startIdleMonitoring()
-        }
     })
 
     // Listen for timer state changes
@@ -142,9 +143,9 @@ function transitionToActive() {
     // Always record the idle period if it is above the threshhold
     saveActivityPeriod(capturedIdleStart, capturedIdleEnd, true)
 
-    // Only show dialog if timer is running and we're not already waiting for a response
-    // This prevents multiple dialogs from appearing
-    if (isTimerRunning && !waitingForUserResponse) {
+    // Only show dialog if idle detection is on, the timer is running and we're not
+    // already waiting for a response. This prevents multiple dialogs from appearing
+    if (idleDetectionEnabled && isTimerRunning && !waitingForUserResponse) {
         waitingForUserResponse = true
 
         // Show dialog asynchronously without blocking the interval
@@ -164,7 +165,6 @@ function registerPowerMonitorEvents() {
     powerEventsRegistered = true
 
     powerMonitor.on('suspend', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: system suspend')
         // Stop the polling interval BEFORE transitioning to idle
         // to prevent a final tick from flipping state back to active
@@ -173,21 +173,18 @@ function registerPowerMonitorEvents() {
     })
 
     powerMonitor.on('lock-screen', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: screen locked')
         clearIdleCheckInterval()
         transitionToIdle(new Date())
     })
 
     powerMonitor.on('resume', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: system resume')
         transitionToActive()
         restartIdleCheckInterval()
     })
 
     powerMonitor.on('unlock-screen', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: screen unlocked')
         transitionToActive()
         restartIdleCheckInterval()
@@ -195,14 +192,12 @@ function registerPowerMonitorEvents() {
 
     // macOS only: fast user switching resigns the session without locking
     powerMonitor.on('user-did-resign-active', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: session resigned active')
         clearIdleCheckInterval()
         transitionToIdle(new Date())
     })
 
     powerMonitor.on('user-did-become-active', () => {
-        if (!idleDetectionEnabled) return
         console.log('powerMonitor: session became active')
         transitionToActive()
         restartIdleCheckInterval()
@@ -226,7 +221,6 @@ function clearIdleCheckInterval() {
 }
 
 function restartIdleCheckInterval() {
-    if (!idleDetectionEnabled) return
     clearIdleCheckInterval()
     idleCheckInterval = setInterval(() => {
         const idleTime = powerMonitor.getSystemIdleTime()

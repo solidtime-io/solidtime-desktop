@@ -21,8 +21,12 @@ import type {
     TimeEntry,
     TimeEntryResponse,
 } from '@solidtime/api'
-import type { ActivityPeriod } from '@solidtime/ui'
+import type { ActivityPeriod, CalendarSuggestion } from '@solidtime/ui'
 import { useAppIcons } from '../utils/appIcons.ts'
+import { useRuleSuggestions } from '../utils/ruleSuggestions.ts'
+import { activityTrackingEnabled } from '../utils/settings.ts'
+import ActivityRulesSection from '../components/ActivityRulesSection.vue'
+import { prefillFromActivity } from '../utils/activityRuleEditor.ts'
 
 const { currentOrganizationId, currentMembership } = useMyMemberships()
 const currentOrganizationLoaded = computed(() => !!currentOrganizationId.value)
@@ -38,6 +42,77 @@ const calendarEnd = ref<Dayjs | undefined>(undefined)
 const enableCalendarQuery = computed(() => {
     return !!currentOrganizationId.value && !!calendarStart.value && !!calendarEnd.value
 })
+
+// Activity rule suggestions for the visible range (today until the calendar reports it)
+const suggestionRange = computed(() => ({
+    start: (calendarStart.value ?? dayjs().startOf('day')).utc().format(),
+    end: (calendarEnd.value ?? dayjs().endOf('day')).utc().format(),
+}))
+const {
+    suggestions: ruleSuggestions,
+    accept: acceptRuleSuggestion,
+    dismiss: dismissRuleSuggestion,
+} = useRuleSuggestions(suggestionRange)
+
+const calendarSuggestions = computed<CalendarSuggestion[]>(() =>
+    ruleSuggestions.value.map((suggestion) => {
+        const project = projects.value.find((candidate) => candidate.id === suggestion.projectId)
+        return {
+            id: suggestion.id,
+            start: suggestion.start,
+            end: suggestion.end,
+            description: suggestion.description,
+            projectName: project?.name ?? null,
+            projectColor: project?.color ?? null,
+            projectId: suggestion.projectId,
+            taskId: suggestion.taskId,
+            billable: suggestion.billable,
+            hint: suggestion.evidence.length
+                ? `${suggestion.ruleName}: ${suggestion.evidence.join(' · ')}`
+                : suggestion.ruleName,
+        }
+    })
+)
+
+function findRuleSuggestion(calendarSuggestion: CalendarSuggestion) {
+    return ruleSuggestions.value.find((suggestion) => suggestion.id === calendarSuggestion.id)
+}
+
+// Shown above the calendar when adding or dismissing a suggestion fails
+const suggestionError = ref<string | null>(null)
+let suggestionErrorTimer: ReturnType<typeof setTimeout> | undefined
+function showSuggestionError(action: string, error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error)
+    suggestionError.value = `Couldn't ${action} the suggestion: ${reason}`
+    clearTimeout(suggestionErrorTimer)
+    suggestionErrorTimer = setTimeout(() => (suggestionError.value = null), 8000)
+}
+
+async function onAcceptSuggestion(calendarSuggestion: CalendarSuggestion) {
+    const suggestion = findRuleSuggestion(calendarSuggestion)
+    if (!suggestion) return
+    try {
+        await acceptRuleSuggestion(suggestion)
+    } catch (error) {
+        showSuggestionError('add', error)
+    }
+}
+
+async function onDismissSuggestion(calendarSuggestion: CalendarSuggestion) {
+    const suggestion = findRuleSuggestion(calendarSuggestion)
+    if (!suggestion) return
+    try {
+        await dismissRuleSuggestion(suggestion)
+    } catch (error) {
+        showSuggestionError('dismiss', error)
+    }
+}
+
+// Right-click on activity → "Create rule for ...": opens the rule editor prefilled
+const ruleEditor = ref<InstanceType<typeof ActivityRulesSection> | null>(null)
+function onCreateActivityRule(activity: { appName: string }) {
+    ruleEditor.value?.openEditor(null, prefillFromActivity(activity))
+}
 
 // Calculate expanded date range to include previous and next periods
 const expandedDateRange = computed(() => {
@@ -215,9 +290,32 @@ async function createTag(name: string): Promise<Tag | undefined> {
     return result.data
 }
 
-function onDatesChange({ start, end }: { start: Dayjs; end: Dayjs }) {
+// Grid scale from the calendar settings; activity is grouped to match it
+const slotMinutes = ref(readStoredSlotMinutes())
+
+function readStoredSlotMinutes(): number {
+    try {
+        const settings = JSON.parse(localStorage.getItem('solidtime:calendar-settings') || '{}')
+        if (settings.slotMinutes && settings.slotMinutes > 0) return settings.slotMinutes
+    } catch {
+        /* use default */
+    }
+    return 15
+}
+
+function onDatesChange({
+    start,
+    end,
+    slotMinutes: newSlotMinutes,
+}: {
+    start: Dayjs
+    end: Dayjs
+    slotMinutes?: number
+}) {
     calendarStart.value = start
     calendarEnd.value = end
+    // Older UI packages don't send the grid scale; fall back to their stored settings
+    slotMinutes.value = newSlotMinutes ?? readStoredSlotMinutes()
 }
 
 function onRefresh() {
@@ -233,10 +331,13 @@ const { data: activityPeriodsData } = useQuery<ActivityPeriod[]>({
         {
             start: calendarStart.value?.toISOString(),
             end: calendarEnd.value?.toISOString(),
+            slotMinutes: slotMinutes.value,
         },
     ]),
     staleTime: 0,
     enabled: enableCalendarQuery,
+    // Keep the stripe in step with suggestions, which also refresh every minute
+    refetchInterval: computed(() => (activityTrackingEnabled.value ? 60_000 : false)),
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
         try {
@@ -247,25 +348,12 @@ const { data: activityPeriodsData } = useQuery<ActivityPeriod[]>({
             const start = dayjs(calendarStart.value).utc().format()
             const end = dayjs(calendarEnd.value).utc().format()
 
-            // Read the calendar grid interval to align activity buckets
-            let slotMinutes = 15
-            try {
-                const settings = JSON.parse(
-                    localStorage.getItem('solidtime:calendar-settings') || '{}'
-                )
-                if (settings.slotMinutes && settings.slotMinutes > 0) {
-                    slotMinutes = settings.slotMinutes
-                }
-            } catch {
-                /* use default */
-            }
-
             // Call the IPC handler to get activity periods from the database
             const result = await window.electron.ipcRenderer.invoke(
                 'getActivityPeriods',
                 start,
                 end,
-                slotMinutes
+                slotMinutes.value
             )
 
             // Handle the new response format with success/data/error
@@ -330,6 +418,12 @@ const activityPeriodsWithIcons = computed<ActivityPeriod[]>(() => {
             <LoadingSpinner />
         </div>
         <template v-else>
+            <div
+                v-if="suggestionError"
+                role="alert"
+                class="mx-4 mt-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200">
+                {{ suggestionError }}
+            </div>
             <TimeEntryCalendar
                 :key="initialDate ?? 'calendar'"
                 class="flex-1"
@@ -340,6 +434,8 @@ const activityPeriodsWithIcons = computed<ActivityPeriod[]>(() => {
                 :clients="clients"
                 :tags="tags"
                 :activityPeriods="activityPeriodsWithIcons"
+                :suggestions="calendarSuggestions"
+                :enableActivityRules="true"
                 :loading="timeEntriesLoading"
                 :enableEstimatedTime="false"
                 :currency="currentMembership?.organization?.currency || 'USD'"
@@ -354,7 +450,11 @@ const activityPeriodsWithIcons = computed<ActivityPeriod[]>(() => {
                 :createProject="createProject"
                 :createTag="createTag"
                 @dates-change="onDatesChange"
-                @refresh="onRefresh" />
+                @refresh="onRefresh"
+                @accept-suggestion="onAcceptSuggestion"
+                @dismiss-suggestion="onDismissSuggestion"
+                @create-activity-rule="onCreateActivityRule" />
+            <ActivityRulesSection ref="ruleEditor" editorOnly />
         </template>
     </div>
 </template>

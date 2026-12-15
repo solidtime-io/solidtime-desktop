@@ -86,6 +86,16 @@ if (process.contextIsolated || true) {
             setTitleBarOverlay: (theme: 'dark' | 'light') =>
                 ipcRenderer.send('setTitleBarOverlay', theme),
             getAppVersion: () => ipcRenderer.invoke('getAppVersion'),
+            getActivityRules: () => ipcRenderer.invoke('getActivityRules'),
+            createActivityRule: (rule) => ipcRenderer.invoke('createActivityRule', rule),
+            updateActivityRule: (id: number, rule) =>
+                ipcRenderer.invoke('updateActivityRule', id, rule),
+            deleteActivityRule: (id: number) => ipcRenderer.invoke('deleteActivityRule', id),
+            previewActivityRule: (rule, start: string, end: string) =>
+                ipcRenderer.invoke('previewActivityRule', rule, start, end),
+            getRuleSuggestions: (request) => ipcRenderer.invoke('getRuleSuggestions', request),
+            dismissRuleSuggestion: (suggestion) =>
+                ipcRenderer.invoke('dismissRuleSuggestion', suggestion),
             getXWinExtensionStatus: () => ipcRenderer.invoke('getXWinExtensionStatus'),
             installXWinExtension: () => ipcRenderer.invoke('installXWinExtension'),
             enableXWinExtension: () => ipcRenderer.invoke('enableXWinExtension'),

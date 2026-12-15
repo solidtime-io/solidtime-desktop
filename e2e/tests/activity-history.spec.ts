@@ -162,10 +162,10 @@ async function enableActivityTracking(page: Page) {
     await page.evaluate(() => (window.location.hash = '#/settings'))
     await page.waitForTimeout(1000)
 
-    const isChecked = await page
-        .locator('input[name="activityTracking"]')
-        .isChecked()
-        .catch(() => false)
+    const isChecked =
+        (await page
+            .getByRole('switch', { name: /enable window activity tracking/i })
+            .getAttribute('aria-checked')) === 'true'
     if (!isChecked) {
         await page.getByText(/enable window activity tracking/i).click()
         await page.waitForTimeout(500)
@@ -251,37 +251,109 @@ test.describe('Statistics page - activity history', () => {
         await saveScreenshot(page, 'statistics-light')
     })
 
-    test('paginates the timeline 50 entries at a time', async ({ electronApp, page }) => {
+    test('an expanded app shows its top 10 titles until Show all', async ({
+        electronApp,
+        page,
+    }) => {
         const data = buildSeedData()
-        expect(data.timeline.length).toBeGreaterThan(50)
+        // Many short Code windows, so Code has more than 10 titles
+        for (let i = 1; i <= 14; i++) {
+            data.stats.push({ appName: 'Code', windowTitle: `file-${i}.ts`, url: null, count: 60 })
+        }
+        const codeTitles = new Set(
+            data.stats.filter((stat) => stat.appName === 'Code').map((stat) => stat.windowTitle)
+        ).size
+        expect(codeTitles).toBeGreaterThan(10)
+        await stubActivityHandlers(electronApp, data)
+        await enableActivityTracking(page)
+        await openStatistics(page)
+
+        const code = page.getByTestId('statistics-app').filter({ hasText: 'Code' })
+        await code.getByRole('button').first().click()
+        const items = code.getByTestId('statistics-app-item')
+        await expect(items).toHaveCount(10)
+        // The longest-running titles come first
+        await expect(items.first()).not.toContainText('file-')
+
+        const toggle = code.getByTestId('statistics-app-show-all')
+        await expect(toggle).toHaveText(`Show all ${codeTitles}`)
+        await toggle.click()
+        await expect(items).toHaveCount(codeTitles)
+        await expect(toggle).toHaveText('Show less')
+        await toggle.click()
+        await expect(items).toHaveCount(10)
+
+        // Apps with 10 or fewer titles have no toggle
+        const slack = page.getByTestId('statistics-app').filter({ hasText: 'Slack' })
+        await slack.getByRole('button').first().click()
+        await expect(slack.getByTestId('statistics-app-item').first()).toBeVisible()
+        await expect(slack.getByTestId('statistics-app-show-all')).toHaveCount(0)
+    })
+
+    test('paginates the timeline 15 entries at a time', async ({ electronApp, page }) => {
+        const data = buildSeedData()
+        const pageSize = 15
+        const lastPage = Math.ceil(data.timeline.length / pageSize)
+        expect(lastPage).toBeGreaterThan(1)
         await stubActivityHandlers(electronApp, data)
         await enableActivityTracking(page)
         await openStatistics(page)
 
         const timeline = page.getByTestId('activity-history-timeline')
-        await expect(timeline.getByTestId('history-time')).toHaveCount(50)
+        await expect(timeline.getByTestId('history-time')).toHaveCount(pageSize)
 
-        // Every page starts with a day heading, and a page spanning several days has one per day
-        const dayHeading = /^[A-Z][a-z]+day, [A-Z][a-z]{2} \d{1,2}$/
-        await expect(timeline.locator('> div > *').first()).toHaveAttribute(
-            'data-testid',
-            'history-day'
+        // The page's day(s) are in the card header, not between the rows: one day, or the
+        // range of days when the page spans several
+        const pageDay = page.getByTestId('history-day')
+        await expect(pageDay).toHaveCount(1)
+        await expect(pageDay).toHaveText(
+            /^([A-Z][a-z]+day, [A-Z][a-z]{2} \d{1,2}|[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2})$/
         )
-        expect(await timeline.getByTestId('history-day').count()).toBeGreaterThan(1)
-        for (const text of await timeline.getByTestId('history-day').allTextContents()) {
-            expect(text.trim()).toMatch(dayHeading)
-        }
+        await expect(timeline.getByTestId('history-day')).toHaveCount(0)
 
-        await page.getByTestId('history-pagination').getByRole('button', { name: '2' }).click()
-        await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
-        await expect(timeline.locator('> div > *').first()).toHaveAttribute(
-            'data-testid',
-            'history-day'
+        // Each time shows its full date and span when hovered and to screen readers
+        await expect(timeline.getByTestId('history-time').first()).toHaveAttribute(
+            'title',
+            /^[A-Z][a-z]+day, [A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}:\d{2} – /
+        )
+
+        await page
+            .getByTestId('history-pagination')
+            .getByRole('button', { name: String(lastPage) })
+            .click()
+        await expect(timeline.getByTestId('history-time')).toHaveCount(
+            data.timeline.length - pageSize * (lastPage - 1)
         )
         // The oldest entry is last on the final page
         await expect(timeline.locator('h5').last()).toHaveText(
             data.timeline[0].windowTitle as string
         )
+    })
+
+    test('pages the applications 15 at a time', async ({ electronApp, page }) => {
+        const data = buildSeedData()
+        // Many short-lived apps, so there is more than one page
+        for (let i = 1; i <= 14; i++) {
+            data.stats.push({ appName: `Tool ${i}`, windowTitle: 'Window', url: null, count: 30 })
+        }
+        const appCount = new Set(data.stats.map((stat) => stat.appName)).size
+        expect(appCount).toBeGreaterThan(15)
+        expect(appCount).toBeLessThanOrEqual(30)
+        await stubActivityHandlers(electronApp, data)
+        await enableActivityTracking(page)
+        await openStatistics(page)
+        await saveScreenshot(page, 'statistics-apps-paged')
+
+        const apps = page.getByTestId('statistics-apps')
+        await expect(apps.getByTestId('statistics-app')).toHaveCount(15)
+        await expect(apps.getByTestId('statistics-app').first()).toContainText('Code')
+
+        const pagination = page.getByTestId('statistics-apps-pagination')
+        await pagination.getByRole('button', { name: '2' }).click()
+        await expect(apps.getByTestId('statistics-app')).toHaveCount(appCount - 15)
+        await expect(apps.getByTestId('statistics-app').first()).toContainText('Tool')
+        await pagination.getByRole('button', { name: '1' }).click()
+        await expect(apps.getByTestId('statistics-app')).toHaveCount(15)
     })
 
     test('stays on the current page when the timeline refetches with new data', async ({
@@ -306,13 +378,19 @@ test.describe('Statistics page - activity history', () => {
         await openStatistics(page)
 
         const timeline = page.getByTestId('activity-history-timeline')
+        const firstDay = page.getByTestId('history-day')
+        const page1Day = await firstDay.textContent()
         await page.getByTestId('history-pagination').getByRole('button', { name: '2' }).click()
-        await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
+        await expect(firstDay).not.toHaveText(page1Day ?? '')
+        const page2Day = await firstDay.textContent()
+        const page2Title = await timeline.locator('h5').first().textContent()
 
         await page.getByTestId('statistics-actions-button').click()
         await page.getByTestId('refresh-button').click()
         await page.waitForTimeout(500)
-        await expect(timeline.getByTestId('history-time')).toHaveCount(data.timeline.length - 50)
+        // Still on page 2: the same day and entry are at the top
+        await expect(firstDay).toHaveText(page2Day ?? '')
+        await expect(timeline.locator('h5').first()).toHaveText(page2Title ?? '')
     })
 
     test('renders in dark mode', async ({ electronApp, page }) => {

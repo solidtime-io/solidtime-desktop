@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/electron-test'
 
 test.describe('Settings page', () => {
@@ -126,5 +127,138 @@ test.describe('Settings page - Data Management', () => {
         await expect(
             page.getByText('Are you sure you want to delete all activity periods')
         ).toBeVisible()
+    })
+})
+
+type StoredSettings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>['data']
+
+async function storedSetting<K extends keyof NonNullable<StoredSettings>>(page: Page, key: K) {
+    const result = await page.evaluate(() => window.electronAPI.getSettings())
+    return result.data?.[key]
+}
+
+async function openSettings(page: Page) {
+    await page.evaluate(() => (window.location.hash = '#/settings'))
+    await expect(page.getByText('Settings', { exact: true }).first()).toBeVisible()
+}
+
+// Each switch with where its value is kept: the settings database or local storage
+const SWITCHES: {
+    label: string
+    defaultOn: boolean
+    stored: (page: Page) => Promise<unknown>
+}[] = [
+    {
+        label: 'Group similar time entries',
+        defaultOn: true,
+        stored: (page) =>
+            page.evaluate(() =>
+                JSON.parse(localStorage.getItem('group-similar-time-entries') ?? 'true')
+            ),
+    },
+    {
+        label: 'Show Timetracker Widget',
+        defaultOn: true,
+        stored: (page) => storedSetting(page, 'widgetActivated'),
+    },
+    {
+        label: 'Show Tray / Menu Bar Timer',
+        defaultOn: true,
+        stored: (page) => storedSetting(page, 'trayTimerActivated'),
+    },
+    {
+        label: 'Enable Idle Detection',
+        defaultOn: true,
+        stored: (page) => storedSetting(page, 'idleDetectionEnabled'),
+    },
+    {
+        label: 'Enable Error Reporting',
+        defaultOn: false,
+        stored: (page) => storedSetting(page, 'errorReportingEnabled'),
+    },
+    {
+        label: 'Install updates automatically when quitting',
+        defaultOn: true,
+        stored: (page) => storedSetting(page, 'autoInstallUpdatesEnabled'),
+    },
+]
+
+test.describe('Settings page - preferences', () => {
+    test.beforeEach(async ({ page }) => {
+        await openSettings(page)
+    })
+
+    for (const { label, defaultOn, stored } of SWITCHES) {
+        test(`"${label}" switch toggles, saves and survives a reload`, async ({ page }) => {
+            const toggle = page.getByRole('switch', { name: label })
+            const checked = (on: boolean) =>
+                expect(toggle).toHaveAttribute('aria-checked', String(on))
+            await checked(defaultOn)
+
+            // The label text toggles it too, like the checkbox it replaced
+            await page.getByText(label, { exact: true }).click()
+            await checked(!defaultOn)
+            await expect.poll(() => stored(page)).toBe(!defaultOn)
+
+            await page.reload()
+            await openSettings(page)
+            await checked(!defaultOn)
+
+            await toggle.click()
+            await checked(defaultOn)
+            await expect.poll(() => stored(page)).toBe(defaultOn)
+        })
+    }
+
+    test('activity tracking switch turns tracking on and saves it', async ({ page }) => {
+        const toggle = page.getByRole('switch', { name: /enable window activity tracking/i })
+        await expect(toggle).toHaveAttribute('aria-checked', 'false')
+        await toggle.click()
+        const continueBtn = page.getByText('Continue Without Permission')
+        if (await continueBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+            await continueBtn.click()
+        }
+        await expect(toggle).toHaveAttribute('aria-checked', 'true')
+        await expect.poll(() => storedSetting(page, 'activityTrackingEnabled')).toBe(true)
+    })
+
+    test('theme select switches between light and dark', async ({ page }) => {
+        // The trigger, not #theme: that's a hidden native select, which crashes Electron
+        await page.getByRole('combobox').filter({ hasText: 'System' }).click()
+        await page.getByRole('option', { name: 'Dark' }).click()
+        await expect(page.locator('html')).toHaveClass(/dark/)
+        expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark')
+
+        await page.getByRole('combobox').filter({ hasText: 'Dark' }).click()
+        await page.getByRole('option', { name: 'Light' }).click()
+        await expect(page.locator('html')).not.toHaveClass(/dark/)
+    })
+
+    test('idle threshold saves whole minutes from 1 to 60 only', async ({ page }) => {
+        const input = page.locator('#idleThreshold')
+        await input.fill('12')
+        await expect.poll(() => storedSetting(page, 'idleThresholdMinutes')).toBe(12)
+
+        // Out of range values are flagged, not applied, and reset when leaving the field
+        await input.fill('61')
+        await expect(input).toHaveAttribute('aria-invalid', 'true')
+        await expect(
+            page.getByText('Enter whole minutes from 1 to 60. Still using 12.')
+        ).toBeVisible()
+        await input.fill('0')
+        await page.waitForTimeout(300)
+        expect(await storedSetting(page, 'idleThresholdMinutes')).toBe(12)
+        await input.blur()
+        await expect(input).toHaveValue('12')
+        await expect(input).toHaveAttribute('aria-invalid', 'false')
+    })
+
+    test('update channel select saves the channel', async ({ page }) => {
+        // The default follows the app version (beta builds start on Beta), so switch to the other one
+        const current = await storedSetting(page, 'updateChannel')
+        const [from, to] = current === 'beta' ? ['Beta', 'Stable'] : ['Stable', 'Beta']
+        await page.getByRole('combobox').filter({ hasText: from }).click()
+        await page.getByRole('option', { name: to }).click()
+        await expect.poll(() => storedSetting(page, 'updateChannel')).toBe(to.toLowerCase())
     })
 })

@@ -140,3 +140,68 @@ export function validateNewWindowActivity(activity: NewWindowActivity): void {
         throw new Error('Window title is required')
     }
 }
+
+/**
+ * How a rule condition compares against an activity field (case-insensitive).
+ */
+export type RuleMatchType = 'contains' | 'equals' | 'regex'
+
+/**
+ * Activity rules: turn recorded window activity that matches an application
+ * name, window title and/or URL into time entry suggestions. Suggestions are
+ * computed on demand from the activity data and never leave the device.
+ */
+export const activityRules = sqliteTable('activity_rules', {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    // Lower value wins when several rules match the same activity
+    priority: integer('priority').notNull().default(0),
+    // Conditions: every non-null pattern must match
+    appPattern: text('app_pattern'),
+    appMatch: text('app_match').$type<RuleMatchType>().notNull().default('equals'),
+    titlePattern: text('title_pattern'),
+    titleMatch: text('title_match').$type<RuleMatchType>().notNull().default('contains'),
+    urlPattern: text('url_pattern'),
+    urlMatch: text('url_match').$type<RuleMatchType>().notNull().default('contains'),
+    // Suggested time entry
+    organizationId: text('organization_id').notNull(),
+    projectId: text('project_id'),
+    taskId: text('task_id'),
+    description: text('description'),
+    billable: integer('billable', { mode: 'boolean' }).notNull().default(false),
+    // Thresholds
+    mergeGapMinutes: integer('merge_gap_minutes').notNull().default(5),
+    minDurationMinutes: integer('min_duration_minutes').notNull().default(5),
+    createdAt: text('created_at')
+        .notNull()
+        .$defaultFn(() => new Date().toISOString()),
+    updatedAt: text('updated_at')
+        .notNull()
+        .$defaultFn(() => new Date().toISOString()),
+})
+
+export type ActivityRule = typeof activityRules.$inferSelect
+export type NewActivityRule = typeof activityRules.$inferInsert
+
+/**
+ * Suggestions the user dismissed. Any suggestion of the same rule that
+ * overlaps a dismissed range stays hidden.
+ */
+export const ruleSuggestionDismissals = sqliteTable(
+    'rule_suggestion_dismissals',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        ruleId: integer('rule_id')
+            .notNull()
+            .references(() => activityRules.id, { onDelete: 'cascade' }),
+        start: text('start').notNull(), // ISO 8601 UTC timestamp
+        end: text('end').notNull(), // ISO 8601 UTC timestamp
+        createdAt: text('created_at')
+            .notNull()
+            .$defaultFn(() => new Date().toISOString()),
+    },
+    (table) => [index('idx_rule_suggestion_dismissals_rule_end').on(table.ruleId, table.end)]
+)
+
+export type RuleSuggestionDismissal = typeof ruleSuggestionDismissals.$inferSelect

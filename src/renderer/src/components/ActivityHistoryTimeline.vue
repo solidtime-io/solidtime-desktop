@@ -19,7 +19,7 @@ interface Props {
 const props = defineProps<Props>()
 
 // Entries per page
-const PAGE_SIZE = 50
+const PAGE_SIZE = 15
 
 const page = ref(1)
 
@@ -35,14 +35,18 @@ function entryDay(entry: WindowActivityTimelineEntry): string {
     return time.getLocalizedDayJs(entry.start).format('YYYY-MM-DD')
 }
 
-// The ranges span several days, so a day heading starts every page and every new day
-const dayHeadings = computed(() =>
-    visibleActivities.value.map((entry, index) => {
-        const day = entryDay(entry)
-        const previous = visibleActivities.value[index - 1]
-        return index === 0 || entryDay(previous) !== day ? formatActivityDateLabel(day) : null
-    })
-)
+// The page's day(s) go in the card header instead of headings between rows, so every row
+// is the same height as an Applications row and both lists line up. Newest first, so a
+// page spanning days shows them oldest to newest, e.g. "Mon, Dec 14 – Tue, Dec 15".
+const pageDayLabel = computed(() => {
+    const entries = visibleActivities.value
+    if (!entries.length) return null
+    const newest = entryDay(entries[0])
+    const oldest = entryDay(entries[entries.length - 1])
+    if (newest === oldest) return formatActivityDateLabel(newest)
+    const short = (day: string) => dayjs(day).format('ddd, MMM D')
+    return `${short(oldest)} – ${short(newest)}`
+})
 
 // A new date range restarts from the first page. The list itself changes on every
 // refetch while an activity is running, so it must not reset the page.
@@ -128,12 +132,22 @@ function formatStartTime(entry: WindowActivityTimelineEntry): string {
     return time.formatTime(entry.start, timeFormat.value)
 }
 
-/** Full span with seconds for the hover title, e.g. "12:01:03 PM – 12:05:12 PM (4m 9s)". */
+/**
+ * Full span with the date and seconds for the hover title and screen readers, e.g.
+ * "Tuesday, Dec 15, 12:01:03 PM – 12:05:12 PM (4m 9s)". The end gets its own date when
+ * the entry runs past midnight.
+ */
 function formatTimeSpan(entry: WindowActivityTimelineEntry): string {
     const format = timeFormat.value === '12-hours' ? 'hh:mm:ss A' : 'HH:mm:ss'
-    const start = time.getLocalizedDayJs(entry.start).format(format)
-    const end = entry.isCurrent ? 'now' : time.getLocalizedDayJs(entry.end).format(format)
-    return `${start} – ${end} (${formatSeconds(entry.seconds)})`
+    const start = time.getLocalizedDayJs(entry.start)
+    const end = time.getLocalizedDayJs(entry.end)
+    const startLabel = `${formatActivityDateLabel(start.format('YYYY-MM-DD'))}, ${start.format(format)}`
+    const endLabel = entry.isCurrent
+        ? 'now'
+        : end.isSame(start, 'day')
+          ? end.format(format)
+          : `${formatActivityDateLabel(end.format('YYYY-MM-DD'))}, ${end.format(format)}`
+    return `${startLabel} – ${endLabel} (${formatSeconds(entry.seconds)})`
 }
 
 /** ISO 8601 duration for the datetime attribute of a <time> element, e.g. PT4M9S. */
@@ -143,28 +157,30 @@ function isoDuration(totalSeconds: number): string {
 </script>
 
 <template>
-    <div class="rounded-lg border border-card-background-separator px-4 py-4">
-        <h3 class="font-semibold text-text-primary text-sm mb-3">History</h3>
+    <!-- Header and bottom spacing match the Applications card next to it, so the lists and
+         paginations line up -->
+    <div class="flex flex-col rounded-lg border border-card-border px-4 pt-3">
+        <h3 class="font-semibold text-text-primary text-sm mb-2 truncate">
+            History
+            <span v-if="pageDayLabel" class="font-normal text-text-secondary">
+                · <span data-testid="history-day">{{ pageDayLabel }}</span>
+            </span>
+        </h3>
 
         <!-- Grid so the time column is only as wide as its widest entry across all rows -->
-        <div class="grid grid-cols-[auto_minmax(0,1fr)]" data-testid="activity-history-timeline">
+        <!-- pt-px and 49px rows match the Applications list: 1px top border, then 48px rows
+             with a 1px divider each -->
+        <div
+            class="grid grid-cols-[auto_minmax(0,1fr)] pt-px"
+            data-testid="activity-history-timeline">
             <div
                 v-for="(activity, index) in visibleActivities"
                 :key="`${index}-${activity.start}-${activity.isIdle}`"
                 class="contents">
-                <!-- Day heading across both columns where the day changes -->
-                <h4
-                    v-if="dayHeadings[index]"
-                    class="col-span-2 text-xs font-medium text-text-secondary pb-2"
-                    :class="index === 0 ? '' : 'pt-2'"
-                    data-testid="history-day">
-                    {{ dayHeadings[index] }}
-                </h4>
-
                 <!-- Start time above duration; the exact span with seconds is in the title.
                      <time> has no interval value, so start and duration each get their own. -->
                 <div
-                    class="pt-[3px] text-[10px] leading-[14px] text-text-tertiary tabular-nums text-right whitespace-nowrap"
+                    class="flex flex-col justify-center pt-[7px] text-[10px] leading-[14px] text-text-tertiary tabular-nums text-right whitespace-nowrap"
                     :title="formatTimeSpan(activity)"
                     :aria-label="formatTimeSpan(activity)"
                     data-testid="history-time">
@@ -176,64 +192,72 @@ function isoDuration(totalSeconds: number): string {
                     }}</time>
                 </div>
 
-                <!-- Timeline rail + content; min height keeps idle rows as tall as app rows -->
+                <!-- Timeline rail + content in rows as tall as the Applications rows next to it.
+                     pt-[7px] puts the title at the height of the app names there. The clip keeps
+                     the first row's rail inside its row. -->
                 <div
-                    class="relative min-w-0 ml-2.5 pl-2.5 border-l border-card-background-separator"
-                    :class="index === visibleActivities.length - 1 ? 'pb-0.5' : 'pb-2.5'">
-                    <!-- Rail marker; the running activity gets an accent dot with a pulse ring -->
-                    <div
-                        class="absolute top-[6px] -left-[4px] w-[7px] h-[7px] rounded-full"
-                        :class="activity.isCurrent ? 'bg-text-primary' : 'bg-text-tertiary'"
-                        :data-current="activity.isCurrent ? 'true' : undefined">
+                    class="relative flex h-[49px] items-center pt-[7px] min-w-0 ml-2.5 pl-[11px] [clip-path:inset(0_-24px)]">
+                    <span v-if="index > 0" class="absolute inset-y-0 left-0 w-px bg-card-border" />
+                    <div class="relative min-w-0 w-full">
+                        <!-- The first row's rail starts at its dot instead of above it -->
                         <span
-                            v-if="activity.isCurrent"
-                            class="absolute inset-0 rounded-full bg-text-primary animate-ping opacity-75" />
-                    </div>
-
-                    <div class="min-h-9">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                            <!-- App icon left of the title; moon for idle -->
-                            <img
-                                v-if="entryIcon(activity)"
-                                :src="entryIcon(activity)"
-                                :alt="activity.appName ?? ''"
-                                class="w-4 h-4 rounded-[4px] shrink-0"
-                                @error="markIconFailed(activity)" />
-                            <MoonIcon
-                                v-else-if="activity.isIdle"
-                                class="w-4 h-4 text-text-tertiary shrink-0" />
-                            <div
-                                v-else-if="entryLetter(activity)"
-                                class="w-4 h-4 bg-border rounded-[4px] flex items-center justify-center shrink-0"
-                                :title="activity.appName ?? ''">
-                                <span class="text-[8px] leading-none text-text-tertiary">
-                                    {{ entryLetter(activity) }}
-                                </span>
-                            </div>
-
-                            <h5
-                                class="flex-1 truncate text-sm font-medium"
-                                :class="
-                                    activity.isIdle ? 'text-text-tertiary' : 'text-text-primary'
-                                ">
-                                {{ entryTitle(activity) }}
-                            </h5>
+                            v-if="index === 0"
+                            class="absolute top-[9px] -bottom-[50px] -left-[11px] w-px bg-card-border" />
+                        <!-- Rail marker on the title line; the running activity gets a pulse ring -->
+                        <div
+                            class="absolute top-[6px] -left-[14px] w-[7px] h-[7px] rounded-full"
+                            :class="activity.isCurrent ? 'bg-text-primary' : 'bg-text-tertiary'"
+                            :data-current="activity.isCurrent ? 'true' : undefined">
+                            <span
+                                v-if="activity.isCurrent"
+                                class="absolute inset-0 rounded-full bg-text-primary animate-ping opacity-75" />
                         </div>
-                        <p
-                            v-if="entryAppLabel(activity)"
-                            class="flex items-center gap-1 min-w-0 text-[11px] leading-4 text-text-secondary">
-                            <span class="truncate">{{ entryAppLabel(activity) }}</span>
-                            <a
-                                v-if="entryExternalUrl(activity)"
-                                :href="entryExternalUrl(activity) ?? undefined"
-                                target="_blank"
-                                rel="noreferrer"
-                                class="shrink-0 text-text-tertiary hover:text-text-primary"
-                                title="Open in browser"
-                                data-testid="history-open-url">
-                                <ArrowTopRightOnSquareIcon class="w-3 h-3" />
-                            </a>
-                        </p>
+
+                        <div>
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <!-- App icon left of the title; moon for idle -->
+                                <img
+                                    v-if="entryIcon(activity)"
+                                    :src="entryIcon(activity)"
+                                    :alt="activity.appName ?? ''"
+                                    class="w-4 h-4 rounded-[4px] shrink-0"
+                                    @error="markIconFailed(activity)" />
+                                <MoonIcon
+                                    v-else-if="activity.isIdle"
+                                    class="w-4 h-4 text-text-tertiary shrink-0" />
+                                <div
+                                    v-else-if="entryLetter(activity)"
+                                    class="w-4 h-4 bg-border rounded-[4px] flex items-center justify-center shrink-0"
+                                    :title="activity.appName ?? ''">
+                                    <span class="text-[8px] leading-none text-text-tertiary">
+                                        {{ entryLetter(activity) }}
+                                    </span>
+                                </div>
+
+                                <h5
+                                    class="flex-1 truncate text-sm font-medium"
+                                    :class="
+                                        activity.isIdle ? 'text-text-tertiary' : 'text-text-primary'
+                                    ">
+                                    {{ entryTitle(activity) }}
+                                </h5>
+                            </div>
+                            <p
+                                v-if="entryAppLabel(activity)"
+                                class="flex items-center gap-1 min-w-0 text-[11px] leading-4 text-text-secondary">
+                                <span class="truncate">{{ entryAppLabel(activity) }}</span>
+                                <a
+                                    v-if="entryExternalUrl(activity)"
+                                    :href="entryExternalUrl(activity) ?? undefined"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    class="shrink-0 text-text-tertiary hover:text-text-primary"
+                                    title="Open in browser"
+                                    data-testid="history-open-url">
+                                    <ArrowTopRightOnSquareIcon class="w-3 h-3" />
+                                </a>
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -243,6 +267,7 @@ function isoDuration(totalSeconds: number): string {
             v-model:page="page"
             :total="activityList.length"
             :itemsPerPage="PAGE_SIZE"
+            class="mt-auto"
             data-testid="history-pagination" />
     </div>
 </template>

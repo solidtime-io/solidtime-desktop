@@ -1,9 +1,17 @@
 import { ipcMain } from 'electron'
+import { clipPeriodsToRange } from './activityPeriodRange'
 import { db } from './db/client'
-import { activityPeriods, windowActivities } from './db/schema'
+import {
+    activityPeriods,
+    validateNewActivityPeriod,
+    windowActivities,
+    type NewActivityPeriod,
+} from './db/schema'
 import { and, gte, lte, ne } from 'drizzle-orm'
 import * as Sentry from '@sentry/electron/main'
 import { getCurrentActivityPeriod } from './idleMonitor'
+import { getCurrentActivity } from './activityTracker'
+import { isE2ETesting } from './env'
 import {
     bucketizeActivityPeriods,
     DEFAULT_BUCKET_INTERVAL_MS,
@@ -86,13 +94,27 @@ async function fetchAllWindowActivitiesInRange(
                 )
             )
 
-        return activities.map((a) => ({
+        const rows: RawWindowActivity[] = activities.map((a) => ({
             timestamp: a.timestamp,
             durationSeconds: a.durationSeconds,
             appName: a.appName,
             url: a.url,
             windowTitle: a.windowTitle,
         }))
+
+        // The focused window is only written on the next switch; include it so the
+        // newest buckets aren't empty
+        const current = getCurrentActivity()
+        if (current && current.timestamp <= toUtcIso(endDate)) {
+            rows.push({
+                timestamp: current.timestamp,
+                durationSeconds: current.durationSeconds,
+                appName: current.appName,
+                url: current.url,
+                windowTitle: current.windowTitle,
+            })
+        }
+        return rows
     } catch (error) {
         console.error('Failed to fetch window activities in range:', error)
         return []
@@ -160,37 +182,49 @@ async function getActivityPeriods(
         }
 
         // Fetch raw periods from database
+        // Every period overlapping the range, so work across midnight or the
+        // edge of the week isn't dropped; they're clipped to the range below
+        const rangeStartIso = toUtcIso(startDate)
+        const rangeEndIso = toUtcIso(endDate)
         const periods = await db
             .select()
             .from(activityPeriods)
-            .where(and(gte(activityPeriods.start, startDate), lte(activityPeriods.end, endDate)))
+            .where(
+                and(
+                    gte(activityPeriods.end, rangeStartIso),
+                    lte(activityPeriods.start, rangeEndIso)
+                )
+            )
             .orderBy(activityPeriods.start)
 
         // Validate and collect raw periods
-        const rawPeriods: RawPeriod[] = periods.map((period) => {
+        for (const period of periods) {
             if (!isValidISODate(period.start) || !isValidISODate(period.end)) {
                 throw new Error(`Invalid date format in database record: ${JSON.stringify(period)}`)
             }
-            return {
-                start: period.start,
-                end: period.end,
-                isIdle: Boolean(period.isIdle),
-            }
-        })
+        }
+        const rawPeriods: RawPeriod[] = clipPeriodsToRange(
+            periods.map((period) => ({ ...period, isIdle: Boolean(period.isIdle) })),
+            rangeStartIso,
+            rangeEndIso
+        )
 
         // Include the current ongoing activity period if it overlaps with the requested range
         const currentPeriod = getCurrentActivityPeriod()
         if (currentPeriod) {
-            const currentStart = new Date(currentPeriod.start).getTime()
-            const currentEnd = new Date(currentPeriod.end).getTime()
-
-            if (currentEnd >= startDateTime && currentStart <= endDateTime) {
-                rawPeriods.push({
-                    start: currentPeriod.start,
-                    end: currentPeriod.end,
-                    isIdle: currentPeriod.isIdle,
-                })
-            }
+            rawPeriods.push(
+                ...clipPeriodsToRange(
+                    [
+                        {
+                            start: toUtcIso(currentPeriod.start),
+                            end: toUtcIso(currentPeriod.end),
+                            isIdle: currentPeriod.isIdle,
+                        },
+                    ],
+                    rangeStartIso,
+                    rangeEndIso
+                )
+            )
         }
 
         // Fetch all window activities in the date range in a single query
@@ -227,6 +261,15 @@ async function getActivityPeriods(
  * Registers IPC handlers for activity periods
  */
 export function registerActivityPeriodListeners(): void {
+    if (isE2ETesting()) {
+        // Lets Playwright tests seed active/idle periods without waiting for real input
+        ipcMain.handle('e2eInsertActivityPeriods', async (_event, rows: NewActivityPeriod[]) => {
+            rows.forEach(validateNewActivityPeriod)
+            await db.insert(activityPeriods).values(rows)
+            return true
+        })
+    }
+
     // IPC handler to fetch activity periods for a date range
     ipcMain.handle(
         'getActivityPeriods',

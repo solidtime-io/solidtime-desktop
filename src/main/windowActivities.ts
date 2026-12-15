@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { db } from './db/client'
-import { windowActivities } from './db/schema'
+import { windowActivities, validateNewWindowActivity, type NewWindowActivity } from './db/schema'
 import { and, gte, lte, ne } from 'drizzle-orm'
 import { resetActivityStartTime, getCurrentActivity } from './activityTracker'
 import { getIdleIntervals } from './idlePeriods'
@@ -8,6 +8,7 @@ import { appendCurrentActivity } from './currentActivityMerge'
 import { aggregateActivityStats, type RawActivityRow } from './windowActivityStats'
 import { aggregateActivityHistory } from './windowActivityHistory'
 import { aggregateActivityTimeline } from './windowActivityTimeline'
+import { isE2ETesting } from './env'
 
 /** Normalizes timestamps for lexicographical comparison with stored UTC values. */
 function toUtcIso(dateString: string): string {
@@ -94,6 +95,15 @@ async function deleteWindowActivitiesInRange(
  * Registers IPC handlers for window activities
  */
 export function registerWindowActivitiesHandlers() {
+    if (isE2ETesting()) {
+        // Lets Playwright tests seed recorded activity without a real window backend
+        ipcMain.handle('e2eInsertWindowActivities', async (_event, rows: NewWindowActivity[]) => {
+            rows.forEach(validateNewWindowActivity)
+            await db.insert(windowActivities).values(rows)
+            return true
+        })
+    }
+
     // Get activity statistics with range clipping and idle time removed.
     ipcMain.handle('getWindowActivityStats', async (_event, startDate: string, endDate: string) => {
         try {
