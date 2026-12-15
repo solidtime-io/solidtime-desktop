@@ -111,7 +111,9 @@ const {
     hasNextPage,
     isFetchingNextPage,
 } = useInfiniteQuery({
-    queryKey: ['timeEntries', currentOrganizationId],
+    // The shared list key (queryKeys.timeEntryList from @solidtime/composables
+    // 0.0.2), the only list a stopped timer is inserted into
+    queryKey: ['timeEntries', currentOrganizationId, 'infinite'],
     queryFn: ({ pageParam }) =>
         getTimeEntriesPage(currentOrganizationId.value, currentMembershipId.value, pageParam),
     getNextPageParam: (lastPage) => {
