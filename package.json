@@ -82,7 +82,7 @@
         "dayjs": "^1.11.11",
         "drizzle-kit": "^0.31.10",
         "electron": "^41.2.0",
-        "electron-builder": "^26.0.12",
+        "electron-builder": "^26.18.1",
         "electron-builder-notarize": "^1.5.2",
         "electron-devtools-installer": "^4.0.0",
         "electron-log": "^5.1.7",

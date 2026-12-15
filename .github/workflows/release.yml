@@ -12,6 +12,8 @@ jobs:
             EP_DRAFT: 'true'
 
         strategy:
+            # One failing platform shouldn't cancel the others mid-build
+            fail-fast: false
             matrix:
                 include:
                     - os: macos-latest
