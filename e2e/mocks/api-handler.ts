@@ -14,6 +14,8 @@ import {
     createTag,
 } from './data'
 
+const API_TIME_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+
 export interface MockState {
     user: ReturnType<typeof createDefaultMockData>['user']
     organization: ReturnType<typeof createDefaultMockData>['organization']
@@ -157,6 +159,23 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
                 // The real server generates its own id — ignore any id sent by the client
                 const { id: _ignored, ...body } = route.request().postDataJSON()
                 void _ignored
+                // Like the real API: UTC without milliseconds, e.g. 2026-01-01T09:00:00Z
+                const invalid = (['start', 'end'] as const).find(
+                    (field) => body[field] && !API_TIME_FORMAT.test(body[field])
+                )
+                if (invalid) {
+                    const message = `The ${invalid} field must match the format Y-m-d\\TH:i:s\\Z.`
+                    return jsonResponse(route, { message, errors: { [invalid]: [message] } }, 422)
+                }
+                if (body.end) {
+                    // A finished entry, e.g. an accepted suggestion
+                    const entry = createTimeEntry(state.organization.id, state.user.id, {
+                        ...body,
+                        duration: (Date.parse(body.end) - Date.parse(body.start)) / 1000,
+                    })
+                    state.timeEntries = [entry, ...state.timeEntries]
+                    return jsonResponse(route, { data: entry }, 201)
+                }
                 const newEntry = createTimeEntry(state.organization.id, state.user.id, {
                     ...body,
                     end: null,

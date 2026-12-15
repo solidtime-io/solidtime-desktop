@@ -1,6 +1,6 @@
 /**
  * Shared primitives for half-open time intervals [start, end) in epoch
- * milliseconds. Used by the activity stats aggregation.
+ * milliseconds. Used by the activity stats aggregation and rule suggestions.
  */
 
 export interface Interval {
@@ -43,4 +43,25 @@ export function overlapWithIntervals(merged: Interval[], start: number, end: num
         if (hi > lo) total += hi - lo
     }
     return total
+}
+
+/**
+ * Subtracts a list of intervals from a single interval and returns the
+ * remaining sub-intervals in order.
+ */
+export function subtractIntervals(interval: Interval, subtrahends: Interval[]): Interval[] {
+    let remaining: Interval[] = [interval]
+    for (const sub of subtrahends) {
+        const next: Interval[] = []
+        for (const part of remaining) {
+            if (sub.end <= part.start || sub.start >= part.end) {
+                next.push(part)
+                continue
+            }
+            if (sub.start > part.start) next.push({ start: part.start, end: sub.start })
+            if (sub.end < part.end) next.push({ start: sub.end, end: part.end })
+        }
+        remaining = next
+    }
+    return remaining.filter((part) => part.end > part.start)
 }

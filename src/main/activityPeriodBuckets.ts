@@ -113,8 +113,12 @@ export function bucketizeActivityPeriods(
     // Sort window activities by start once and sweep them alongside the
     // buckets instead of filtering the full list for every bucket
     const sortedActivities = allWindowActivities
-        .map((activity, index) => ({ activity, index, ts: Date.parse(activity.timestamp) }))
-        .sort((a, b) => a.ts - b.ts || a.index - b.index)
+        .map((activity, index) => {
+            const start = Date.parse(activity.timestamp)
+            return { activity, index, start, end: start + activity.durationSeconds * 1000 }
+        })
+        .filter((entry) => entry.end > entry.start)
+        .sort((a, b) => a.start - b.start || a.index - b.index)
     const domainCache = new Map<string, string | null>()
     let cursor = 0
 
@@ -135,17 +139,23 @@ export function bucketizeActivityPeriods(
         // Determine the actual end of this bucket (cap at now for in-progress periods)
         const effectiveEnd = Math.min(bEnd, nowMs)
 
-        // Activities whose start lies in [bStart, effectiveEnd]; the end is
-        // inclusive, so one starting exactly on a boundary counts for both
-        // buckets, matching the previous ISO string comparison
-        while (cursor < sortedActivities.length && sortedActivities[cursor]!.ts < bStart) {
+        // Count each window activity in every bucket it overlaps, weighted by the
+        // overlapping part, so long sessions show up across their whole span.
+        // Activities don't overlap each other, so their ends grow with their starts.
+        while (cursor < sortedActivities.length && sortedActivities[cursor]!.end <= bStart) {
             cursor++
         }
         const inBucket: { activity: RawWindowActivity; index: number }[] = []
         for (let j = cursor; j < sortedActivities.length; j++) {
             const entry = sortedActivities[j]!
-            if (entry.ts > effectiveEnd) break
-            inBucket.push(entry)
+            if (entry.start >= bEnd) break
+            const overlap = Math.min(bEnd, entry.end) - Math.max(bStart, entry.start)
+            if (overlap > 0) {
+                inBucket.push({
+                    activity: { ...entry.activity, durationSeconds: overlap / 1000 },
+                    index: entry.index,
+                })
+            }
         }
         // Keep the original row order so ties in duration resolve as before
         inBucket.sort((a, b) => a.index - b.index)

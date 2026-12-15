@@ -73,6 +73,64 @@ export interface XWinExtensionActionResult {
     error?: string
 }
 
+export type RuleMatchType = 'contains' | 'equals' | 'regex'
+
+export interface ActivityRuleInput {
+    name: string
+    enabled: boolean
+    priority: number
+    appPattern: string | null
+    appMatch: RuleMatchType
+    titlePattern: string | null
+    titleMatch: RuleMatchType
+    urlPattern: string | null
+    urlMatch: RuleMatchType
+    organizationId: string
+    projectId: string | null
+    taskId: string | null
+    description: string | null
+    billable: boolean
+    mergeGapMinutes: number
+    minDurationMinutes: number
+}
+
+export interface ActivityRule extends ActivityRuleInput {
+    id: number
+    createdAt: string
+    updatedAt: string
+}
+
+export interface RulePreview {
+    matchedSeconds: number
+    suggestionCount: number
+    suggestedSeconds: number
+    topApps: string[]
+}
+
+export interface RuleSuggestion {
+    id: string
+    ruleId: number
+    ruleName: string
+    start: string
+    end: string
+    activeSeconds: number
+    ongoing: boolean
+    projectId: string | null
+    taskId: string | null
+    description: string
+    billable: boolean
+    evidence: string[]
+}
+
+export interface RuleSuggestionsRequest {
+    start: string
+    end: string
+    organizationId: string
+    timeEntries: { start: string; end: string | null }[]
+}
+
+export type IpcResult<T> = { success: true; data: T } | { success: false; error: string }
+
 export interface IElectronAPI {
     loadPreferences: () => Promise<void>
     showMainWindow: () => void
@@ -140,6 +198,21 @@ export interface IElectronAPI {
     ) => Promise<{ success: boolean; error?: string }>
     setTitleBarOverlay: (theme: 'dark' | 'light') => void
     getAppVersion: () => Promise<string>
+    getActivityRules: () => Promise<IpcResult<ActivityRule[]>>
+    createActivityRule: (rule: ActivityRuleInput) => Promise<IpcResult<ActivityRule>>
+    updateActivityRule: (id: number, rule: ActivityRuleInput) => Promise<IpcResult<ActivityRule>>
+    deleteActivityRule: (id: number) => Promise<IpcResult<null>>
+    previewActivityRule: (
+        rule: ActivityRuleInput,
+        start: string,
+        end: string
+    ) => Promise<IpcResult<RulePreview>>
+    getRuleSuggestions: (request: RuleSuggestionsRequest) => Promise<IpcResult<RuleSuggestion[]>>
+    dismissRuleSuggestion: (suggestion: {
+        ruleId: number
+        start: string
+        end: string
+    }) => Promise<IpcResult<null>>
     getXWinExtensionStatus: () => Promise<XWinExtensionStatus>
     installXWinExtension: () => Promise<XWinExtensionActionResult>
     enableXWinExtension: () => Promise<XWinExtensionActionResult>

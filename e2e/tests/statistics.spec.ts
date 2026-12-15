@@ -32,10 +32,10 @@ test.describe('Statistics page - actions dropdown', () => {
         await page.waitForTimeout(1000)
 
         const checkbox = page.getByText(/enable window activity tracking/i)
-        const isChecked = await page
-            .locator('input[name="activityTracking"]')
-            .isChecked()
-            .catch(() => false)
+        const isChecked =
+            (await page
+                .getByRole('switch', { name: /enable window activity tracking/i })
+                .getAttribute('aria-checked')) === 'true'
         if (!isChecked) {
             await checkbox.click()
             await page.waitForTimeout(500)

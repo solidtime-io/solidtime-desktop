@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, onActivated, ref } from 'vue'
+import { computed, onActivated, ref, watch } from 'vue'
 import {
     Button,
     LoadingSpinner,
@@ -13,6 +13,7 @@ import {
     DropdownMenuTrigger,
     DropdownMenuContent,
     DropdownMenuItem,
+    Pagination,
 } from '@solidtime/ui'
 import { useMyMemberships } from '../utils/myMemberships.ts'
 import {
@@ -33,6 +34,7 @@ import ActivityHistoryTimeline from '../components/ActivityHistoryTimeline.vue'
 import { dayjs } from '../utils/dayjs.ts'
 import { formatSeconds } from '../utils/formatSeconds.ts'
 import { useAppIcons } from '../utils/appIcons.ts'
+import { useAppIconColors } from '../utils/appIconColors.ts'
 import { EllipsisVerticalIcon, ArrowPathIcon, TrashIcon } from '@heroicons/vue/24/outline'
 
 const { currentOrganizationId } = useMyMemberships()
@@ -235,6 +237,38 @@ const groupedByApp = computed(() => {
     return result
 })
 
+// Bars use the same app colors as the activity chart above
+const { colors: appColors } = useAppIconColors(
+    computed(() => groupedByApp.value.map((app) => app.appName))
+)
+
+// Bars are relative to the app with the most time, which fills its bar; the percentage
+// next to each bar is still the share of the total
+function appBarValue(seconds: number): number {
+    const top = groupedByApp.value[0]?.totalSeconds ?? 0
+    return top > 0 ? (seconds / top) * 100 : 0
+}
+
+// Applications are paged like the history timeline, top apps first
+const APPS_PAGE_SIZE = 15
+const appsPage = ref(1)
+const visibleApps = computed(() =>
+    groupedByApp.value.slice((appsPage.value - 1) * APPS_PAGE_SIZE, appsPage.value * APPS_PAGE_SIZE)
+)
+// Back to the top apps when the date range changes
+watch(
+    () => `${dateRange.value.start}|${dateRange.value.end}`,
+    () => (appsPage.value = 1)
+)
+// Stay on the last page that still exists when the list shrinks, e.g. after a delete.
+// Pagination can't do this itself: it unmounts once a single page is left.
+watch(
+    () => groupedByApp.value.length,
+    (total) => {
+        appsPage.value = Math.min(appsPage.value, Math.max(1, Math.ceil(total / APPS_PAGE_SIZE)))
+    }
+)
+
 // Extract domain from URL or use window title as fallback
 function extractDomainOrTitle(url: string | null, windowTitle: string | null): string | null {
     // Try to extract domain from URL first
@@ -383,11 +417,7 @@ const totalTime = computed(() => {
 
                         <!-- History timeline and per-app breakdown side by side, half width each -->
                         <div
-                            :class="
-                                showHistoryWithApps
-                                    ? 'md:grid md:grid-cols-2 md:gap-2.5 md:items-start'
-                                    : ''
-                            ">
+                            :class="showHistoryWithApps ? 'md:grid md:grid-cols-2 md:gap-2.5' : ''">
                             <ActivityHistoryTimeline
                                 v-if="timelineActivities.length > 0"
                                 class="mb-2.5 md:mb-0 min-w-0"
@@ -397,19 +427,28 @@ const totalTime = computed(() => {
                             <!-- Activity Distribution by Application -->
                             <div
                                 v-if="groupedByApp.length > 0"
-                                class="rounded-lg border border-card-background-separator min-w-0"
+                                class="flex flex-col rounded-lg border border-card-border min-w-0"
                                 data-testid="statistics-apps">
                                 <h3 class="font-semibold text-text-primary text-sm px-3 pt-3 pb-2">
                                     Applications
                                 </h3>
-                                <Accordion type="multiple">
+                                <!-- Transparent borders keep the rows on the same 49px grid as the History rows -->
+                                <Accordion type="multiple" class="border-t border-transparent">
                                     <StatisticsCard
-                                        v-for="app in groupedByApp"
+                                        v-for="app in visibleApps"
                                         :key="app.appName"
                                         :app="app"
                                         :icon="appIcons[app.appName] || null"
+                                        :barValue="appBarValue(app.totalSeconds)"
+                                        :barColor="appColors[app.appName]"
                                         compact />
                                 </Accordion>
+                                <Pagination
+                                    v-model:page="appsPage"
+                                    :total="groupedByApp.length"
+                                    :itemsPerPage="APPS_PAGE_SIZE"
+                                    class="mt-auto"
+                                    data-testid="statistics-apps-pagination" />
                             </div>
                         </div>
                     </template>

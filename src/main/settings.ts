@@ -128,6 +128,18 @@ async function setSetting(key: string, value: string): Promise<void> {
 /**
  * Gets all application settings from the database
  */
+/** The idle threshold is whole minutes from 1 to 60. */
+export function isValidIdleThreshold(minutes: unknown): minutes is number {
+    return typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= 1 && minutes <= 60
+}
+
+// Older versions could store 0, an empty value or more than 60; an empty value would turn
+// into NaN and never mark the user idle, so anything invalid falls back to the default
+export function parseIdleThreshold(stored: string | null): number {
+    const minutes = stored === null ? NaN : Number(stored)
+    return isValidIdleThreshold(minutes) ? minutes : DEFAULT_SETTINGS.idleThresholdMinutes
+}
+
 export async function getAppSettings(): Promise<AppSettings> {
     try {
         const [
@@ -163,10 +175,7 @@ export async function getAppSettings(): Promise<AppSettings> {
                 idleDetectionEnabled !== null
                     ? idleDetectionEnabled === 'true'
                     : DEFAULT_SETTINGS.idleDetectionEnabled,
-            idleThresholdMinutes:
-                idleThresholdMinutes !== null
-                    ? parseInt(idleThresholdMinutes, 10)
-                    : DEFAULT_SETTINGS.idleThresholdMinutes,
+            idleThresholdMinutes: parseIdleThreshold(idleThresholdMinutes),
             activityTrackingEnabled:
                 activityTrackingEnabled !== null
                     ? activityTrackingEnabled === 'true'
@@ -226,7 +235,10 @@ export async function updateAppSettings(
             )
         }
 
-        if (partialSettings.idleThresholdMinutes !== undefined) {
+        if (
+            partialSettings.idleThresholdMinutes !== undefined &&
+            isValidIdleThreshold(partialSettings.idleThresholdMinutes)
+        ) {
             promises.push(
                 setSetting(
                     SETTING_KEYS.IDLE_THRESHOLD_MINUTES,
