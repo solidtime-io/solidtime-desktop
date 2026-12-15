@@ -229,7 +229,7 @@ async function retryMe() {
     <div class="flex h-screen">
         <div class="flex-1 flex flex-col">
             <div
-                class="h-10 w-full bg-background dark:bg-primary border-b border-border-primary flex items-center"
+                class="h-10 w-full bg-background flex items-center"
                 :class="isMac ? 'justify-end pr-3' : 'justify-start pl-3'">
                 <div
                     v-if="isMac"
@@ -250,14 +250,20 @@ async function retryMe() {
                 </div>
                 <div v-if="!isMac" class="flex-1 h-full" style="-webkit-app-region: drag"></div>
             </div>
-            <div v-if="isLoggedIn && isMeLoaded" class="flex-1 flex flex-col overflow-hidden">
+            <div
+                v-if="isLoggedIn && isMeLoaded"
+                class="flex-1 flex flex-col overflow-hidden bg-background">
                 <div class="flex-1 flex overflow-hidden">
                     <SidebarNavigation />
-                    <router-view v-slot="{ Component }">
-                        <keep-alive>
-                            <component :is="Component" />
-                        </keep-alive>
-                    </router-view>
+                    <!-- The content sits as a panel on the sidebar color, rounded at the top left -->
+                    <div
+                        class="flex-1 min-w-0 flex overflow-hidden rounded-tl-xl border-t border-l border-border-primary bg-default-background">
+                        <router-view v-slot="{ Component }">
+                            <keep-alive>
+                                <component :is="Component" />
+                            </keep-alive>
+                        </router-view>
+                    </div>
                 </div>
                 <!-- Footer Timer -->
                 <div
