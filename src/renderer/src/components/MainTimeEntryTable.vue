@@ -13,6 +13,7 @@ import {
 import {
     emptyTimeEntry,
     getLastWorkTimeEntry,
+    queryKeys,
     useClientsQuery,
     useCurrentTimeEntrySync,
     useCurrentTimeEntryUpdateMutation,
@@ -111,9 +112,8 @@ const {
     hasNextPage,
     isFetchingNextPage,
 } = useInfiniteQuery({
-    // The shared list key (queryKeys.timeEntryList from @solidtime/composables
-    // 0.0.2), the only list a stopped timer is inserted into
-    queryKey: ['timeEntries', currentOrganizationId, 'infinite'],
+    // The shared list key, the only list a stopped timer is inserted into
+    queryKey: computed(() => queryKeys.timeEntryList(currentOrganizationId.value)),
     queryFn: ({ pageParam }) =>
         getTimeEntriesPage(currentOrganizationId.value, currentMembershipId.value, pageParam),
     getNextPageParam: (lastPage) => {
