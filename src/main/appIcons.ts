@@ -2,6 +2,7 @@ import { ipcMain, app, net, BrowserWindow } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { resolveLinuxAppIconDataUrl } from './activity/linuxAppIcon'
+import { findIconUrl } from './faviconLinks'
 import { downscaleIconDataUrl, downscaleIconPng } from './iconDownscale'
 
 // Lazy-load x-win module with detailed error reporting
@@ -326,28 +327,51 @@ function isDomain(name: string): boolean {
     return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(name)
 }
 
+const MAX_FAVICON_BYTES = 1_000_000
+
+/** Downloads an icon as a data URL, or null when it isn't a usable image */
+async function fetchIconImage(url: string): Promise<string | null> {
+    if (url.startsWith('data:image/')) return url
+    const response = await net.fetch(url, {
+        headers: { Accept: 'image/*' },
+        signal: AbortSignal.timeout(FAVICON_TIMEOUT_MS),
+    })
+    if (!response.ok) return null
+    // Some sites answer missing files with an HTML page instead of a 404
+    const contentType = response.headers.get('content-type')?.split(';')[0].trim() || ''
+    if (
+        contentType &&
+        !contentType.startsWith('image/') &&
+        contentType !== 'application/octet-stream'
+    )
+        return null
+
+    const buffer = Buffer.from(await response.arrayBuffer())
+    if (buffer.length === 0 || buffer.length > MAX_FAVICON_BYTES) return null
+    const type = contentType.startsWith('image/') ? contentType : 'image/x-icon'
+    return `data:${type};base64,${buffer.toString('base64')}`
+}
+
+/** The icon a site's homepage declares with <link rel="icon">, for sites without /favicon.ico */
+async function fetchIconFromPage(domain: string): Promise<string | null> {
+    const response = await net.fetch(`https://${domain}/`, {
+        headers: { Accept: 'text/html' },
+        signal: AbortSignal.timeout(FAVICON_TIMEOUT_MS),
+    })
+    if (!response.ok || !response.headers.get('content-type')?.includes('html')) return null
+    const iconUrl = findIconUrl(await response.text(), response.url || `https://${domain}/`)
+    return iconUrl ? fetchIconImage(iconUrl) : null
+}
+
 /**
- * Fetch favicon directly from a domain's /favicon.ico
+ * Fetch a domain's favicon: /favicon.ico, else the icon its homepage links to
  */
 async function fetchFavicon(domain: string): Promise<string | null> {
     try {
-        const url = `https://${domain}/favicon.ico`
-        const response = await net.fetch(url, {
-            headers: {
-                Accept: 'image/x-icon,image/png,image/*',
-            },
-            signal: AbortSignal.timeout(FAVICON_TIMEOUT_MS),
-        })
-        if (!response.ok) return null
-
-        const contentType = response.headers.get('content-type') || 'image/x-icon'
-        if (!contentType.startsWith('image/')) return null
-
-        const buffer = Buffer.from(await response.arrayBuffer())
-        if (buffer.length === 0) return null
-
-        const base64 = buffer.toString('base64')
-        return `data:${contentType};base64,${base64}`
+        return (
+            (await fetchIconImage(`https://${domain}/favicon.ico`)) ??
+            (await fetchIconFromPage(domain))
+        )
     } catch (error) {
         console.error(`Failed to fetch favicon for ${domain}:`, error)
         return null
