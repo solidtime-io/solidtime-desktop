@@ -6,7 +6,10 @@ import {
     AccordionItem,
     AccordionTrigger,
     BillableIcon,
-    Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     PrimaryButton,
     SecondaryButton,
     Switch,
@@ -26,9 +29,11 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import {
     ChevronDownIcon,
+    ChevronRightIcon,
     ChevronUpIcon,
     ComputerDesktopIcon,
     DocumentTextIcon,
+    EllipsisVerticalIcon,
     GlobeAltIcon,
     PencilSquareIcon,
     TrashIcon,
@@ -114,7 +119,17 @@ function projectName(projectId: string | null): string {
 
 // Rules have no name of their own in the UI: they are known by what they suggest
 function ruleTitle(rule: ActivityRule): string {
-    return rule.description || rule.name
+    return rule.description || conditionLabel(rule)
+}
+
+function taskName(taskId: string | null): string | null {
+    if (!taskId) return null
+    return tasks.value.find((task) => task.id === taskId)?.name ?? null
+}
+
+function projectColor(projectId: string | null): string | null {
+    if (!projectId) return null
+    return projects.value.find((project) => project.id === projectId)?.color ?? null
 }
 
 function conditionLabel(rule: ActivityRule): string {
@@ -638,13 +653,33 @@ defineExpose({ openEditor })
                             <ChevronDownIcon class="w-4 h-4" />
                         </button>
                     </div>
+                    <!-- The project with the description next to it is what the rule creates;
+                         the condition below is what it matches -->
                     <div class="min-w-0 flex-1">
-                        <div class="text-sm font-medium truncate">{{ ruleTitle(rule) }}</div>
-                        <div class="text-xs text-muted-foreground truncate">
-                            {{ conditionLabel(rule) }}
+                        <div class="flex items-center gap-1.5 min-w-0 text-sm">
+                            <span
+                                class="w-2 h-2 rounded-full shrink-0"
+                                :style="{
+                                    backgroundColor: projectColor(rule.projectId) ?? '#9ca3af',
+                                }" />
+                            <span class="font-medium truncate shrink-0 max-w-[40%]">{{
+                                projectName(rule.projectId)
+                            }}</span>
+                            <template v-if="taskName(rule.taskId)">
+                                <ChevronRightIcon class="w-3 h-3 shrink-0 text-muted-foreground" />
+                                <span class="font-medium truncate shrink-0 max-w-[30%]">{{
+                                    taskName(rule.taskId)
+                                }}</span>
+                            </template>
+                            <template v-if="rule.description">
+                                <span class="shrink-0 text-muted-foreground">·</span>
+                                <span class="truncate text-text-secondary">{{
+                                    rule.description
+                                }}</span>
+                            </template>
                         </div>
                         <div class="text-xs text-muted-foreground truncate">
-                            {{ projectName(rule.projectId) }}
+                            {{ conditionLabel(rule) }}
                             <span class="mx-1">·</span>
                             min. {{ rule.minDurationMinutes }}m
                             <span class="mx-1">·</span>
@@ -662,20 +697,33 @@ defineExpose({ openEditor })
                                 " />
                             <span class="ms-1.5">Active</span>
                         </label>
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            :aria-label="`Edit ${ruleTitle(rule)}`"
-                            @click="openEditor(rule)">
-                            <PencilSquareIcon class="w-4 h-4" />
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            :aria-label="`Delete ${ruleTitle(rule)}`"
-                            @click="ruleToDelete = rule">
-                            <TrashIcon class="w-4 h-4" />
-                        </Button>
+                        <!-- Same 3-dot menu as the web app's MoreOptionsDropdowns -->
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button
+                                    type="button"
+                                    class="rounded-full text-text-secondary hover:bg-card-background-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    :aria-label="`Actions for ${ruleTitle(rule)}`">
+                                    <EllipsisVerticalIcon class="h-8 w-8 p-1.5" />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent class="min-w-[150px]" align="end">
+                                <DropdownMenuItem
+                                    :aria-label="`Edit ${ruleTitle(rule)}`"
+                                    class="flex items-center space-x-3 cursor-pointer"
+                                    @click="openEditor(rule)">
+                                    <PencilSquareIcon class="w-5 text-icon-active" />
+                                    <span>Edit</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    :aria-label="`Delete ${ruleTitle(rule)}`"
+                                    class="flex items-center space-x-3 cursor-pointer text-destructive focus:text-destructive"
+                                    @click="ruleToDelete = rule">
+                                    <TrashIcon class="w-5" />
+                                    <span>Delete</span>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </div>
             </div>
