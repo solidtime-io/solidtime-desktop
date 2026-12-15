@@ -24,7 +24,7 @@ import SidebarNavigation from './components/SidebarNavigation.vue'
 import { isWidgetActivated } from './utils/settings.ts'
 
 import UpdateStatusBar from './components/UpdateStatusBar.vue'
-import { useTimer } from './utils/useTimer.ts'
+import { emptyTimeEntry, useTimer } from '@solidtime/composables'
 import { useRouter } from 'vue-router'
 import { listenForBackendEvent } from './utils/events.ts'
 import { getMe } from './utils/me'
@@ -32,7 +32,6 @@ import { initializeSettings } from './utils/settings.ts'
 import { useLiveTimer } from './utils/liveTimer'
 import { dayjs } from './utils/dayjs'
 import { useStorage } from '@vueuse/core'
-import { emptyTimeEntry } from './utils/timeEntries'
 import { useOrganization } from './utils/organization.ts'
 
 const router = useRouter()

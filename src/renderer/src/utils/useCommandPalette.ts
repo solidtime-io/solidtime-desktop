@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import type { CommandPaletteGroup } from '@solidtime/ui'
 import { currentMembershipId, useMyMemberships } from './myMemberships.ts'
 import { themeSetting, type themeOption } from './theme.ts'
-import { useTimer } from './useTimer.ts'
+import { useTimer } from '@solidtime/composables'
 import {
     createNavigationCommands,
     createOrganizationCommands,

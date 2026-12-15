@@ -1,20 +1,18 @@
+import { fetchAllPages } from '@solidtime/composables'
 import { apiClient } from './api.ts'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import type { CreateProjectBody } from '@solidtime/api'
 import { useMyMemberships } from './myMemberships.ts'
 
-export function getAllProjects(currentOrganizationId: string | null) {
-    if (currentOrganizationId === null) {
-        throw new Error('No current organization id - all projects')
-    }
-    return apiClient.value.getProjects({
-        params: {
-            organization: currentOrganizationId,
-        },
-        queries: {
-            archived: 'all',
-        },
-    })
+/** All projects of an organization other than the current one, e.g. a running entry's */
+export async function getAllProjects(organizationId: string) {
+    const data = await fetchAllPages((page) =>
+        apiClient.value.getProjects({
+            params: { organization: organizationId },
+            queries: { archived: 'all', page },
+        })
+    )
+    return { data }
 }
 
 export function useProjectCreateMutation() {

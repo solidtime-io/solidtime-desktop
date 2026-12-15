@@ -1,15 +1,13 @@
+import { fetchAllPages } from '@solidtime/composables'
 import { apiClient } from './api.ts'
 
-export function getAllTasks(currentOrganizationId: string | null) {
-    if (!currentOrganizationId) {
-        throw new Error('No current organization id - all tasks')
-    }
-    return apiClient.value.getTasks({
-        params: {
-            organization: currentOrganizationId,
-        },
-        queries: {
-            done: 'all',
-        },
-    })
+/** All tasks of an organization other than the current one, e.g. a running entry's */
+export async function getAllTasks(organizationId: string) {
+    const data = await fetchAllPages((page) =>
+        apiClient.value.getTasks({
+            params: { organization: organizationId },
+            queries: { done: 'all', page },
+        })
+    )
+    return { data }
 }
