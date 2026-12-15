@@ -1,7 +1,4 @@
-# Flatpak manifest for local and CI test builds. For every stable release, the
-# release workflow turns it into the manifest of the flathub/io.solidtime.Solidtime
-# repo (flathub-manifest.mjs), which builds the tagged commit instead of this
-# checkout. Add the release to the metainfo before tagging.
+# Flatpak manifest for local and CI test builds.
 #
 # Build (from the repository root):
 #   node build/flatpak/fill-lockfile.mjs
