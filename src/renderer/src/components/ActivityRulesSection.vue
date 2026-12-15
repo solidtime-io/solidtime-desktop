@@ -39,9 +39,9 @@ import {
     TrashIcon,
     XMarkIcon,
 } from '@heroicons/vue/24/outline'
-import { getAllProjects, useProjectCreateMutation } from '../utils/projects.ts'
-import { getAllClients, useClientCreateMutation } from '../utils/clients.ts'
-import { getAllTasks } from '../utils/tasks.ts'
+import { useProjectCreateMutation } from '../utils/projects.ts'
+import { useClientCreateMutation } from '../utils/clients.ts'
+import { useClientsQuery, useProjectsQuery, useTasksQuery } from '@solidtime/composables'
 import { useMyMemberships } from '../utils/myMemberships.ts'
 import { activityTrackingEnabled } from '../utils/settings.ts'
 import { dayjs } from '../utils/dayjs.ts'
@@ -75,17 +75,10 @@ const rulesQuery = useQuery({
     },
 })
 
-const { data: projectsResponse } = useQuery({
-    queryKey: ['projects', currentOrganizationId],
-    queryFn: () => getAllProjects(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
-
-const { data: tasksResponse } = useQuery({
-    queryKey: ['tasks', currentOrganizationId],
-    queryFn: () => getAllTasks(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
+// All pages, so organizations with many projects or tasks see all of them
+const { projects } = useProjectsQuery()
+const { tasks } = useTasksQuery()
+const { clients } = useClientsQuery()
 
 const showEditor = ref(false)
 
@@ -110,7 +103,6 @@ const rules = computed(() =>
         (rule) => rule.organizationId === currentOrganizationId.value
     )
 )
-const projects = computed(() => projectsResponse.value?.data ?? [])
 
 function projectName(projectId: string | null): string {
     if (!projectId) return 'No project'
@@ -205,13 +197,6 @@ const openSections = ref<string[]>([])
 
 const { locked: billableRatesLocked } = useBillableRatesLock()
 
-const { data: clientsResponse } = useQuery({
-    queryKey: ['clients', currentOrganizationId],
-    queryFn: () => getAllClients(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
-const clients = computed(() => clientsResponse.value?.data ?? [])
-const tasks = computed(() => tasksResponse.value?.data ?? [])
 const currency = computed(() => currentMembership.value?.organization?.currency || 'USD')
 const organizationBillableRate = computed(
     () => (currentMembership.value?.organization?.billable_rate as number | null) ?? null
