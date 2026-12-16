@@ -61,11 +61,8 @@ export interface WindowActivityTimelineEntry {
 
 export interface XWinExtensionStatus {
     applicable: boolean
-    currentDesktop: string
-    sessionType: string
-    installed: boolean
-    enabled: boolean
-    ready: boolean
+    /** restart: installed, GNOME Shell loads it after the next login */
+    state: 'missing' | 'restart' | 'disabled' | 'ready' | 'error'
     error?: string
 }
 
