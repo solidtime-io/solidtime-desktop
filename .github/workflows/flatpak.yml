@@ -1,10 +1,24 @@
 name: Flatpak
 
+# Builds the Flatpak from a release tarball the same way Flathub does: on pull
+# requests from a tarball built here, on stable releases (and on dispatch with
+# a tag) from the published release asset.
+
 on:
     workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Release tag to repackage (e.g. v0.4.0); empty builds from this branch'
+                required: false
+                default: ''
+    release:
+        types: [published]
     pull_request:
         paths:
             - 'build/flatpak/**'
+            - 'src/main/**'
+            - 'src/preload/**'
+            - 'package.json'
             - 'package-lock.json'
             - 'electron-builder.yml'
             - '.github/workflows/flatpak.yml'
@@ -12,6 +26,8 @@ on:
 jobs:
     flatpak:
         name: flatpak (${{ matrix.arch }})
+        # Flathub only ships stable releases.
+        if: github.event_name != 'release' || !github.event.release.prerelease
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 60
         strategy:
@@ -19,33 +35,63 @@ jobs:
             matrix:
                 include:
                     - arch: x86_64
+                      builder-arch: x64
                       runner: ubuntu-latest
                     - arch: aarch64
+                      builder-arch: arm64
                       runner: ubuntu-24.04-arm
         container:
             image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
             options: --privileged
+        env:
+            RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+            BUILDER_ARCH: ${{ matrix.builder-arch }}
 
         steps:
             - name: 'Checkout code'
               uses: actions/checkout@v4
+
+            - name: 'Install flatpak-builder-lint'
+              run: |
+                  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+                  flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+
+            - name: 'Lint metainfo and manifest'
+              run: |
+                  lint() {
+                      flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+                          --exceptions --user-exceptions build/flatpak/lint-exceptions.json "$@"
+                  }
+                  lint appstream build/flatpak/io.solidtime.Solidtime.metainfo.xml
+                  lint manifest build/flatpak/io.solidtime.Solidtime.yml
 
             - name: 'Use Node.js'
               uses: actions/setup-node@v4
               with:
                   node-version: '22.x'
 
-            - name: 'Generate offline npm sources'
-              # The flatpak-github-actions image ships flatpak-node-generator.
+            - name: 'Build release tarball'
+              if: env.RELEASE_TAG == ''
               run: |
-                  node build/flatpak/fill-lockfile.mjs
-                  flatpak-node-generator npm package-lock.json --electron-node-headers \
-                      -o build/flatpak/generated-sources.json
+                  npm ci
+                  npm run build
+                  npx electron-builder --linux tar.gz "--$BUILDER_ARCH" --publish never
+                  echo "TARBALL=$PWD/dist/solidtime-$BUILDER_ARCH.tar.gz" >> "$GITHUB_ENV"
+
+            - name: 'Download release tarball'
+              if: env.RELEASE_TAG != ''
+              run: |
+                  curl -fsSL -o "solidtime-$BUILDER_ARCH.tar.gz" \
+                      "https://github.com/solidtime-io/solidtime-desktop/releases/download/$RELEASE_TAG/solidtime-$BUILDER_ARCH.tar.gz"
+                  echo "TARBALL=$PWD/solidtime-$BUILDER_ARCH.tar.gz" >> "$GITHUB_ENV"
+
+            - name: 'Point the manifest at the tarball'
+              run: node build/flatpak/use-local-tarball.mjs "$TARBALL"
 
             - name: 'Build Flatpak'
               uses: flatpak/flatpak-github-actions/flatpak-builder@v6
               with:
                   bundle: solidtime-${{ matrix.arch }}.flatpak
-                  manifest-path: build/flatpak/io.solidtime.Solidtime.yml
+                  manifest-path: build/flatpak/io.solidtime.Solidtime.local.yml
                   arch: ${{ matrix.arch }}
-                  cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('package-lock.json') }}
+                  cache: false

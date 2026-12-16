@@ -9,3 +9,4 @@ Terminal=false
 Categories=Office;ProjectManagement;
 Keywords=time;tracking;timer;timesheet;
 MimeType=x-scheme-handler/solidtime;
+StartupWMClass=solidtime
