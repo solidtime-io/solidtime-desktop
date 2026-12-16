@@ -72,6 +72,7 @@ const calendarSuggestions = computed<CalendarSuggestion[]>(() =>
             description: suggestion.description,
             projectName: project?.name ?? null,
             projectColor: project?.color ?? null,
+            title: suggestion.ruleName,
             projectId: suggestion.projectId,
             taskId: suggestion.taskId,
             billable: suggestion.billable,
