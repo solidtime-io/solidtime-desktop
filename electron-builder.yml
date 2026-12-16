@@ -95,6 +95,9 @@ flatpak:
         # exported by this process (see src/main/activity/kwinBackend.ts).
         - --talk-name=org.kde.KWin
         - --own-name=io.solidtime.desktop.ActivityTracker
+        # GNOME Wayland activity backend: x-win reads the active window from its
+        # GNOME Shell extension and installs/enables it via org.gnome.Shell.
+        - --talk-name=org.gnome.Shell
         # System tray icon via SNI / libappindicator — KDE and GNOME
         # implementations both expose these well-known names.
         - --talk-name=org.kde.StatusNotifierWatcher
