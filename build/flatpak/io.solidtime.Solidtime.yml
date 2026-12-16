@@ -1,0 +1,111 @@
+# Flatpak manifest: repackages the Linux release tarballs. This is the copy
+# that gets submitted to Flathub; Flathub's external data checker updates the
+# archive sources there when a new stable release is published.
+#
+# CI builds it against a local tarball instead (see use-local-tarball.mjs):
+#   npx electron-builder --linux tar.gz --x64 --publish never
+#   node build/flatpak/use-local-tarball.mjs dist/solidtime-x64.tar.gz
+#   flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+#       .flatpak-build build/flatpak/io.solidtime.Solidtime.local.yml
+app-id: io.solidtime.Solidtime
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: solidtime
+separate-locales: false
+finish-args:
+    - --share=ipc
+    - --share=network
+    - --device=dri
+    - --socket=wayland
+    - --socket=fallback-x11
+    - --socket=pulseaudio
+    - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+    # Tray icon and notifications
+    - --talk-name=org.kde.StatusNotifierWatcher
+    - --talk-name=org.freedesktop.Notifications
+    # Idle detection
+    - --talk-name=org.freedesktop.ScreenSaver
+    - --talk-name=org.gnome.Mutter.IdleMonitor
+    # Suspend, resume and shutdown events (Electron's powerMonitor listens to
+    # logind); without them tracking keeps running across a suspend.
+    - --system-talk-name=org.freedesktop.login1
+    # Activity tracking: names and icons of the apps in use come from the
+    # host's .desktop files and icon themes.
+    - --filesystem=host-os:ro
+    - --filesystem=xdg-data/applications:ro
+    - --filesystem=xdg-data/icons:ro
+    - --filesystem=xdg-data/flatpak:ro
+    - --filesystem=/var/lib/flatpak:ro
+    # Activity tracking on GNOME Wayland: x-win installs and enables its GNOME
+    # Shell extension, which serves window info on the org.gnome.Shell name.
+    - --talk-name=org.gnome.Shell
+    - --talk-name=org.gnome.Shell.Extensions
+    - --filesystem=xdg-data/gnome-shell/extensions/x-win@miniben90.org:create
+    # Activity tracking on KDE Plasma: a KWin script reports focus changes
+    # back to solidtime over DBus, on a name under the app ID.
+    - --talk-name=org.kde.KWin
+modules:
+    - name: solidtime
+      buildsystem: simple
+      build-commands:
+          - cp -a solidtime /app/main
+          # Electron sets CHROME_DESKTOP from package.json's desktopName at
+          # startup, so the window's app ID only matches the Flatpak's desktop
+          # file once desktopName is set inside the asar.
+          - patch-electron-desktop-filename /app/main/resources/app.asar
+          - install -Dm755 solidtime.sh /app/bin/solidtime
+          - install -Dm644 io.solidtime.Solidtime.desktop -t /app/share/applications
+          - install -Dm644 io.solidtime.Solidtime.metainfo.xml -t /app/share/metainfo
+          - |
+              if [ -f io.solidtime.Solidtime.svg ]; then
+                  install -Dm644 io.solidtime.Solidtime.svg -t /app/share/icons/hicolor/scalable/apps
+              else
+                  install -Dm644 linux_icon.png /app/share/icons/hicolor/256x256/apps/io.solidtime.Solidtime.png
+              fi
+      sources:
+          - type: archive
+            only-arches:
+                - x86_64
+            dest: solidtime
+            url: https://github.com/solidtime-io/solidtime-desktop/releases/download/v0.3.2/solidtime-x64.tar.gz
+            sha256: af05d44fb869eceef747d08e1f140be235c030d0db80c2675e1369b9d9644556
+            x-checker-data:
+                type: json
+                url: https://api.github.com/repos/solidtime-io/solidtime-desktop/releases/latest
+                version-query: .tag_name | sub("^v"; "")
+                url-query: .assets[] | select(.name == "solidtime-x64.tar.gz") | .browser_download_url
+                timestamp-query: .published_at
+                is-main-source: true
+          - type: archive
+            only-arches:
+                - aarch64
+            dest: solidtime
+            url: https://github.com/solidtime-io/solidtime-desktop/releases/download/v0.3.2/solidtime-arm64.tar.gz
+            sha256: af9d87896ca6dc8107a2d64b5e8dc74f49a7017e1413b20739276cbad558cf05
+            x-checker-data:
+                type: json
+                url: https://api.github.com/repos/solidtime-io/solidtime-desktop/releases/latest
+                version-query: .tag_name | sub("^v"; "")
+                url-query: .assets[] | select(.name == "solidtime-arm64.tar.gz") | .browser_download_url
+                timestamp-query: .published_at
+                is-main-source: true
+          - type: file
+            path: io.solidtime.Solidtime.desktop
+          - type: file
+            path: io.solidtime.Solidtime.metainfo.xml
+          - type: file
+            path: ../../resources/linux_icon.png
+          # Padded icon for Flathub; installed instead of the PNG once added.
+          # - type: file
+          #   path: io.solidtime.Solidtime.svg
+          - type: script
+            dest-filename: solidtime.sh
+            commands:
+                # Electron hands the tray icon to the desktop as a file in
+                # TMPDIR; the sandbox's /tmp is private, so use the per-app
+                # runtime dir, which the host can read.
+                - export TMPDIR="$XDG_RUNTIME_DIR/app/$FLATPAK_ID"
+                - exec zypak-wrapper /app/main/solidtime "$@"

@@ -1,0 +1,6 @@
+{
+    "io.solidtime.Solidtime": {
+        "finish-args-flatpak-system-folder-access": "Reads the .desktop files and icons of system-wide Flatpak apps to name and show the apps used in activity tracking.",
+        "finish-args-flatpak-user-folder-access": "Reads the .desktop files and icons of per-user Flatpak apps to name and show the apps used in activity tracking."
+    }
+}

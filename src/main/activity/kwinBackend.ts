@@ -3,6 +3,7 @@ import { promises as fs } from 'fs'
 import { readFile, readlink } from 'fs/promises'
 import * as path from 'path'
 import { logger } from '../logger'
+import { isFlatpak } from '../env'
 import {
     isSameWindowActivity,
     type ActivityBackend,
@@ -36,21 +37,10 @@ const DBUS_IFACE = 'org.freedesktop.DBus'
 // solidtime DBus addressing constants. These are hardcoded in the KWin JS
 // scripts as well — only one solidtime instance can run at a time (enforced
 // by Electron's requestSingleInstanceLock), so no per-PID suffix is needed.
-const SOLIDTIME_SERVICE = 'io.solidtime.desktop.ActivityTracker'
-const SOLIDTIME_OBJECT_PATH = '/io/solidtime/desktop/ActivityTracker'
-const SOLIDTIME_INTERFACE = 'io.solidtime.desktop.ActivityTracker'
+const SOLIDTIME_SERVICE = 'io.solidtime.Solidtime.ActivityTracker'
+const SOLIDTIME_OBJECT_PATH = '/io/solidtime/Solidtime/ActivityTracker'
+const SOLIDTIME_INTERFACE = 'io.solidtime.Solidtime.ActivityTracker'
 const SOLIDTIME_PLUGIN_NAME = 'solidtime-activity'
-
-/**
- * Detects whether the app is running inside a Flatpak sandbox.
- *
- * Used to log clearer errors when DBus operations fail due to missing
- * sandbox permissions, and to tag the initial "starting up" log line so
- * it's obvious from the logs that the environment is sandboxed.
- */
-function isFlatpak(): boolean {
-    return typeof process.env.FLATPAK_ID === 'string' && process.env.FLATPAK_ID.length > 0
-}
 
 /**
  * Enriches a window activation with /proc data (exe path, comm, RSS).
@@ -170,17 +160,11 @@ async function enrichWindowMeta(event: KWinWindowEvent): Promise<ProcMeta> {
  *
  * ## Flatpak
  *
- * The sandbox blocks DBus by default. A Flatpak manifest for solidtime needs
- * all of the following finish-args so this backend can start:
- *
- *   --talk-name=org.kde.KWin
- *       Outbound calls to org.kde.KWin.Scripting.loadScript / run / unloadScript.
- *
- *   --talk-name=org.freedesktop.DBus
- *       NameOwnerChanged subscription used for KWin-restart recovery.
- *
- *   --own-name=io.solidtime.desktop.ActivityTracker
- *       Exporting this process's receiver service.
+ * The sandbox blocks DBus by default. The manifest (build/flatpak) grants
+ * --talk-name=org.kde.KWin for the calls to org.kde.KWin.Scripting. Owning
+ * SOLIDTIME_SERVICE needs no permission because it sits under the Flatpak app
+ * ID (io.solidtime.Solidtime), so keep that prefix if the name ever changes.
+ * The org.freedesktop.DBus bus itself is always reachable.
  *
  * /proc enrichment (used to fill in execName/path/memory) will partially
  * degrade under Flatpak — `readlink /proc/<pid>/exe` points at host paths
@@ -208,7 +192,7 @@ export class KWinBackend implements ActivityBackend {
 
         if (isFlatpak()) {
             logger.info(
-                `KWinBackend running inside Flatpak (FLATPAK_ID=${process.env.FLATPAK_ID}) — requires --talk-name=org.kde.KWin, --talk-name=org.freedesktop.DBus, and --own-name=${SOLIDTIME_SERVICE} in the Flatpak manifest finish-args`
+                `KWinBackend running inside Flatpak (FLATPAK_ID=${process.env.FLATPAK_ID}) — requires --talk-name=org.kde.KWin in the Flatpak manifest finish-args`
             )
         }
 
@@ -226,15 +210,15 @@ export class KWinBackend implements ActivityBackend {
         this.bus = this.dbusModule.sessionBus()
 
         // 1. Export our DBus service. This is what the KWin script will call
-        //    back into on every focus/title change. Inside Flatpak this fails
-        //    unless the manifest grants --own-name=io.solidtime.desktop.ActivityTracker
-        //    — rewrap the error with a hint to make that case obvious.
+        //    back into on every focus/title change. Inside Flatpak this only
+        //    works while the name stays under the app ID — rewrap the error
+        //    with a hint to make that case obvious.
         try {
             await this.bus.requestName(SOLIDTIME_SERVICE, 0)
         } catch (err) {
             if (isFlatpak()) {
                 throw new Error(
-                    `Failed to own DBus name "${SOLIDTIME_SERVICE}" inside Flatpak — the manifest must grant --own-name=${SOLIDTIME_SERVICE}. Underlying error: ${String(err)}`
+                    `Failed to own DBus name "${SOLIDTIME_SERVICE}" inside Flatpak — it must stay under the app ID (${process.env.FLATPAK_ID}) or be granted with --own-name. Underlying error: ${String(err)}`
                 )
             }
             throw err

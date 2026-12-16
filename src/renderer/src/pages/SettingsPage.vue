@@ -61,6 +61,7 @@ import GnomeExtensionSetup from '../components/GnomeExtensionSetup.vue'
 import type { XWinExtensionStatus } from '../../../preload/interface'
 
 const router = useRouter()
+const isFlatpak = window.electronAPI.isFlatpak
 const queryClient = useQueryClient()
 const preferredColor = usePreferredColorScheme()
 
@@ -587,7 +588,16 @@ watch(activityTrackingEnabled, (enabled) => {
             </SettingsGroup>
 
             <SettingsGroup title="Updates" :icon="ArrowPathIcon">
+                <!-- Flathub delivers updates for the Flatpak, so the app's own updater is off -->
+                <div v-if="isFlatpak" class="space-y-2 px-4 py-3 text-sm text-muted-foreground">
+                    <div v-if="appVersion">Current version: {{ appVersion }}</div>
+                    <div>
+                        Updates for the Flatpak version are installed through your software center
+                        or <code>flatpak update</code>.
+                    </div>
+                </div>
                 <SettingsRow
+                    v-if="!isFlatpak"
                     title="Update channel"
                     description="Beta receives pre-release versions early. Switching back to Stable installs the newest stable release, which may be a downgrade.">
                     <Select id="updateChannel" v-model="updateChannel">
@@ -600,10 +610,13 @@ watch(activityTrackingEnabled, (enabled) => {
                         </SelectContent>
                     </Select>
                 </SettingsRow>
-                <SettingsRow as="label" title="Install updates automatically when quitting">
+                <SettingsRow
+                    v-if="!isFlatpak"
+                    as="label"
+                    title="Install updates automatically when quitting">
                     <Switch v-model="autoInstallUpdatesEnabled" name="autoInstall" />
                 </SettingsRow>
-                <div class="space-y-2 px-4 py-3">
+                <div v-if="!isFlatpak" class="space-y-2 px-4 py-3">
                     <div v-if="appVersion" class="text-sm text-muted-foreground">
                         Current version: {{ appVersion }}
                     </div>
