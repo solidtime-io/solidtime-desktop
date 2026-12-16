@@ -71,7 +71,10 @@ jobs:
                       build/flatpak/io.solidtime.Solidtime.metainfo.xml \
                       > "$RUNNER_TEMP/metainfo/io.solidtime.Solidtime.metainfo.xml"
                   lint appstream "$RUNNER_TEMP/metainfo/io.solidtime.Solidtime.metainfo.xml"
-                  lint manifest build/flatpak/io.solidtime.Solidtime.yml
+                  # The linter's own sandbox can't write to the checkout, and it
+                  # creates flatpak-builder's state folder in the working directory
+                  mkdir -p /tmp/lint-manifest
+                  (cd /tmp/lint-manifest && lint manifest "$GITHUB_WORKSPACE/build/flatpak/io.solidtime.Solidtime.yml")
 
             - name: 'Use Node.js'
               uses: actions/setup-node@v4
