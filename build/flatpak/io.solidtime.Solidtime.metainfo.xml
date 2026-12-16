@@ -32,15 +32,15 @@
   <!-- Screenshot URLs are pinned to the first release that ships this file. -->
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/v0.4.0/build/flatpak/screenshots/1-time-entries.png</image>
+      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/main/build/flatpak/screenshots/1-time-entries.png</image>
       <caption>Time entries grouped by day</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/v0.4.0/build/flatpak/screenshots/2-calendar.png</image>
+      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/main/build/flatpak/screenshots/2-calendar.png</image>
       <caption>Week calendar with time entries and suggestions</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/v0.4.0/build/flatpak/screenshots/3-statistics.png</image>
+      <image>https://raw.githubusercontent.com/solidtime-io/solidtime-desktop/main/build/flatpak/screenshots/3-statistics.png</image>
       <caption>Statistics on the apps and windows you used</caption>
     </screenshot>
   </screenshots>

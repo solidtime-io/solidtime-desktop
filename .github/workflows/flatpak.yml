@@ -57,12 +57,20 @@ jobs:
                   flatpak install --user -y --noninteractive flathub org.flatpak.Builder
 
             - name: 'Lint metainfo and manifest'
+              env:
+                  # The screenshots are linked from main, where a pull request's new
+                  # or changed ones don't exist yet, so check them at this commit
+                  SCREENSHOT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
               run: |
                   lint() {
                       flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
                           --exceptions --user-exceptions build/flatpak/lint-exceptions.json "$@"
                   }
-                  lint appstream build/flatpak/io.solidtime.Solidtime.metainfo.xml
+                  mkdir -p "$RUNNER_TEMP/metainfo"
+                  sed "s#/solidtime-desktop/main/#/solidtime-desktop/$SCREENSHOT_REF/#" \
+                      build/flatpak/io.solidtime.Solidtime.metainfo.xml \
+                      > "$RUNNER_TEMP/metainfo/io.solidtime.Solidtime.metainfo.xml"
+                  lint appstream "$RUNNER_TEMP/metainfo/io.solidtime.Solidtime.metainfo.xml"
                   lint manifest build/flatpak/io.solidtime.Solidtime.yml
 
             - name: 'Use Node.js'
