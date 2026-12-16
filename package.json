@@ -50,7 +50,7 @@
         "@sentry/vite-plugin": "^5.2.0",
         "@solidtime/api": "^0.0.8",
         "@solidtime/composables": "^0.0.2",
-        "@solidtime/ui": "^0.0.26",
+        "@solidtime/ui": "^0.0.27",
         "better-sqlite3": "^12.9.0",
         "dbus-next": "^0.10.2",
         "drizzle-orm": "^0.45.2",
