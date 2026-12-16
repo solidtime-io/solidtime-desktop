@@ -57,16 +57,8 @@ import {
 import SettingsGroup from '../components/SettingsGroup.vue'
 import SettingsRow from '../components/SettingsRow.vue'
 import ActivityRulesSection from '../components/ActivityRulesSection.vue'
-
-type LinuxXWinExtensionStatus = {
-    applicable: boolean
-    currentDesktop: string
-    sessionType: string
-    installed: boolean
-    enabled: boolean
-    ready: boolean
-    error?: string
-}
+import GnomeExtensionSetup from '../components/GnomeExtensionSetup.vue'
+import type { XWinExtensionStatus } from '../../../preload/interface'
 
 const router = useRouter()
 const isFlatpak = window.electronAPI.isFlatpak
@@ -104,19 +96,13 @@ const activityTrackingUnsupportedReason = ref('')
 const showDeleteWindowActivitiesModal = ref(false)
 const showDeleteActivityPeriodsModal = ref(false)
 const showDeleteIconCacheModal = ref(false)
-const xWinExtensionStatus = ref<LinuxXWinExtensionStatus | null>(null)
-const xWinStatusLoading = ref(false)
-const xWinActionLoading = ref<'install' | 'enable' | null>(null)
+const xWinExtensionStatus = ref<XWinExtensionStatus | null>(null)
+const xWinBusy = ref<'check' | 'install' | 'enable' | null>(null)
 const xWinActionError = ref<string | null>(null)
-const xWinActionMessage = ref<string | null>(null)
 const myData = computed(() => data.value?.data)
 const activityTrackingToggleDisabled = computed(
     () => !activityTrackingSupported.value && !activityTrackingEnabled.value
 )
-const xWinExtensionNeedsSetup = computed(
-    () => xWinExtensionStatus.value?.applicable && !xWinExtensionStatus.value.ready
-)
-
 const { mutate: deleteAllWindowActivities, isPending: isDeletingWindowActivities } =
     useDeleteAllWindowActivitiesMutation()
 const { mutate: deleteWindowActivitiesInRange, isPending: isDeletingWindowActivitiesRange } =
@@ -309,52 +295,29 @@ function reopenPermissionModal() {
 }
 
 async function refreshXWinExtensionStatus() {
-    xWinStatusLoading.value = true
-
+    xWinBusy.value = 'check'
+    xWinActionError.value = null
     try {
         xWinExtensionStatus.value = await window.electronAPI.getXWinExtensionStatus()
     } finally {
-        xWinStatusLoading.value = false
+        xWinBusy.value = null
     }
 }
 
-async function installXWinExtension() {
-    xWinActionLoading.value = 'install'
+async function runXWinExtensionAction(action: 'install' | 'enable') {
+    xWinBusy.value = action
     xWinActionError.value = null
-    xWinActionMessage.value = null
-
     try {
-        const result = await window.electronAPI.installXWinExtension()
+        const result =
+            action === 'install'
+                ? await window.electronAPI.installXWinExtension()
+                : await window.electronAPI.enableXWinExtension()
         xWinExtensionStatus.value = result.status
-
-        if (result.success) {
-            xWinActionMessage.value =
-                'Extension installed. Log out and sign back in to load it, then return here and click Enable Extension.'
-        } else {
-            xWinActionError.value = result.error ?? 'Failed to install the x-win GNOME extension.'
+        if (!result.success) {
+            xWinActionError.value = result.error ?? 'Something went wrong.'
         }
     } finally {
-        xWinActionLoading.value = null
-    }
-}
-
-async function enableXWinExtension() {
-    xWinActionLoading.value = 'enable'
-    xWinActionError.value = null
-    xWinActionMessage.value = null
-
-    try {
-        const result = await window.electronAPI.enableXWinExtension()
-        xWinExtensionStatus.value = result.status
-
-        if (result.success) {
-            xWinActionMessage.value =
-                'Extension enabled. GNOME Wayland activity tracking should now work.'
-        } else {
-            xWinActionError.value = result.error ?? 'Failed to enable the x-win GNOME extension.'
-        }
-    } finally {
-        xWinActionLoading.value = null
+        xWinBusy.value = null
     }
 }
 
@@ -585,99 +548,21 @@ watch(activityTrackingEnabled, (enabled) => {
                         (xWinExtensionStatus?.applicable || !hasPermission)
                     "
                     class="space-y-2 px-4 py-3">
-                    <div
-                        v-if="xWinExtensionStatus?.applicable"
-                        class="space-y-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3">
-                        <div class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                            GNOME Wayland detected
-                        </div>
-                        <p class="text-xs text-muted-foreground">
-                            Some Wayland setups already work without extra steps. On GNOME Wayland,
-                            <code>x-win</code> relies on its GNOME extension for reliable window
-                            activity tracking.
-                        </p>
+                    <template v-if="xWinExtensionStatus?.applicable">
                         <p
-                            v-if="xWinExtensionStatus.ready"
-                            class="text-xs font-medium text-green-400">
-                            The extension is installed and enabled. No further setup is needed.
+                            v-if="xWinExtensionStatus.state === 'ready'"
+                            class="text-xs text-green-700 dark:text-green-400">
+                            GNOME extension active
                         </p>
-                        <p
-                            v-else-if="!xWinExtensionStatus.installed"
-                            class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                            The extension is not installed yet.
-                        </p>
-                        <p v-else class="text-xs font-medium text-yellow-700 dark:text-yellow-200">
-                            The extension is installed but not enabled yet. If you just installed
-                            it, log out of your GNOME session and sign back in first so the
-                            extension is loaded.
-                        </p>
-                        <div class="text-[11px] text-muted-foreground">
-                            Desktop: <strong>{{ xWinExtensionStatus.currentDesktop }}</strong>
-                            <span class="mx-1">•</span>
-                            Session: <strong>{{ xWinExtensionStatus.sessionType }}</strong>
-                        </div>
-                        <div v-if="xWinExtensionStatus.error" class="text-xs text-red-400">
-                            {{ xWinExtensionStatus.error }}
-                        </div>
-                        <div v-if="xWinActionError" class="text-xs text-red-400">
-                            {{ xWinActionError }}
-                        </div>
-                        <div v-if="xWinActionMessage" class="text-xs text-green-400">
-                            {{ xWinActionMessage }}
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <SecondaryButton
-                                class="text-xs py-1 px-2"
-                                :disabled="xWinStatusLoading || xWinActionLoading !== null"
-                                @click="refreshXWinExtensionStatus">
-                                {{ xWinStatusLoading ? 'Refreshing...' : 'Refresh Status' }}
-                            </SecondaryButton>
-                            <PrimaryButton
-                                v-if="!xWinExtensionStatus.installed"
-                                class="text-xs py-1 px-2"
-                                :disabled="xWinActionLoading !== null"
-                                @click="installXWinExtension">
-                                <div class="flex items-center">
-                                    <LoadingSpinner
-                                        v-if="xWinActionLoading === 'install'"></LoadingSpinner>
-                                    <span>
-                                        {{
-                                            xWinActionLoading === 'install'
-                                                ? 'Installing...'
-                                                : 'Install Extension'
-                                        }}
-                                    </span>
-                                </div>
-                            </PrimaryButton>
-                            <PrimaryButton
-                                v-else-if="!xWinExtensionStatus.enabled"
-                                class="text-xs py-1 px-2"
-                                :disabled="xWinActionLoading !== null"
-                                @click="enableXWinExtension">
-                                <div class="flex items-center">
-                                    <LoadingSpinner
-                                        v-if="xWinActionLoading === 'enable'"></LoadingSpinner>
-                                    <span>
-                                        {{
-                                            xWinActionLoading === 'enable'
-                                                ? 'Enabling...'
-                                                : 'Enable Extension'
-                                        }}
-                                    </span>
-                                </div>
-                            </PrimaryButton>
-                        </div>
-                        <p v-if="xWinExtensionNeedsSetup" class="text-[11px] text-muted-foreground">
-                            After installing the extension, log out and sign back in to your GNOME
-                            session. Then reopen solidtime and enable the extension here.
-                        </p>
-                        <p
-                            v-if="xWinExtensionNeedsSetup"
-                            class="text-xs text-yellow-700 dark:text-yellow-200">
-                            Activity tracking is enabled, but GNOME Wayland will not report the
-                            focused window until this extension is ready.
-                        </p>
-                    </div>
+                        <GnomeExtensionSetup
+                            v-else
+                            :state="xWinExtensionStatus.state"
+                            :busy="xWinBusy"
+                            :error="xWinActionError ?? xWinExtensionStatus.error"
+                            @install="runXWinExtensionAction('install')"
+                            @enable="runXWinExtensionAction('enable')"
+                            @check="refreshXWinExtensionStatus" />
+                    </template>
                     <div v-if="!hasPermission && activityTrackingEnabled" class="space-y-2">
                         <p class="text-xs text-yellow-700 dark:text-yellow-200">
                             Screen Recording permission not granted. Activity tracking is enabled

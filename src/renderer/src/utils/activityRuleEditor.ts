@@ -5,13 +5,7 @@ import { isDomain } from './appIcons.ts'
 export type RuleEditorPrefill = Partial<
     Pick<
         ActivityRuleInput,
-        | 'name'
-        | 'appPattern'
-        | 'appMatch'
-        | 'titlePattern'
-        | 'titleMatch'
-        | 'urlPattern'
-        | 'urlMatch'
+        'appPattern' | 'appMatch' | 'titlePattern' | 'titleMatch' | 'urlPattern' | 'urlMatch'
     >
 >
 
@@ -21,6 +15,6 @@ export type RuleEditorPrefill = Partial<
  */
 export function prefillFromActivity(activity: { appName: string }): RuleEditorPrefill {
     return isDomain(activity.appName)
-        ? { name: activity.appName, urlPattern: activity.appName, urlMatch: 'contains' }
-        : { name: activity.appName, appPattern: activity.appName, appMatch: 'equals' }
+        ? { urlPattern: activity.appName, urlMatch: 'contains' }
+        : { appPattern: activity.appName, appMatch: 'equals' }
 }

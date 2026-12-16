@@ -23,14 +23,3 @@ export function useClientCreateMutation() {
         },
     })
 }
-
-export function getAllClients(currentOrganizationId: string | null) {
-    if (currentOrganizationId === null) {
-        throw new Error('No current organization id - all projects')
-    }
-    return apiClient.value.getClients({
-        params: {
-            organization: currentOrganizationId,
-        },
-    })
-}

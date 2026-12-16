@@ -61,7 +61,6 @@ async function createReportRule(page: Page, organizationId: string) {
     const created = await page.evaluate(
         (organizationId) =>
             window.electronAPI.createActivityRule({
-                name: 'Report writing',
                 enabled: true,
                 priority: 0,
                 appPattern: 'LibreOffice',
@@ -132,7 +131,6 @@ test.describe('Activity rules', () => {
         const suggestions = await getSuggestions(page, organizationId)
         expect(suggestions).toHaveLength(1)
         expect(suggestions[0]).toMatchObject({
-            ruleName: 'Report writing',
             description: 'Report writing',
             projectId: mockState.projects[0].id,
             activeSeconds: 37 * 60,
@@ -147,7 +145,7 @@ test.describe('Activity rules', () => {
         expect(await getSuggestions(page, organizationId)).toHaveLength(0)
     })
 
-    test('matches by URL and rejects an invalid regex', async ({ page, mockState }) => {
+    test('matches by URL', async ({ page, mockState }) => {
         await page.getByRole('button', { name: 'Add Rule' }).click()
         await page.locator('#ruleDescription').fill('Reading')
         await page.getByRole('button', { name: 'Advanced conditions' }).click()
@@ -156,18 +154,11 @@ test.describe('Activity rules', () => {
             'matched 40m in Google Chrome'
         )
 
-        await page.getByRole('combobox', { name: 'Window title match type' }).click()
-        await page.getByRole('option', { name: 'matches regex' }).click()
-        await page.locator('#rule-title').fill('(')
-        await page.getByRole('button', { name: 'Save Rule' }).click()
-        await expect(page.getByText(/^Window title:/)).toBeVisible()
-
-        await page.locator('#rule-title').fill('')
         await page.getByRole('button', { name: 'Save Rule' }).click()
         await expect(page.getByTestId('activity-rule')).toHaveCount(1)
 
         const suggestions = await getSuggestions(page, mockState.organization.id)
-        expect(suggestions.map((suggestion) => suggestion.ruleName)).toEqual(['Reading'])
+        expect(suggestions.map((suggestion) => suggestion.description)).toEqual(['Reading'])
     })
 
     test('builds a rule from chips in the time entry first layout', async ({ page, mockState }) => {

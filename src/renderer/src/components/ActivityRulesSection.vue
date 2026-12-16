@@ -39,9 +39,9 @@ import {
     TrashIcon,
     XMarkIcon,
 } from '@heroicons/vue/24/outline'
-import { getAllProjects, useProjectCreateMutation } from '../utils/projects.ts'
-import { getAllClients, useClientCreateMutation } from '../utils/clients.ts'
-import { getAllTasks } from '../utils/tasks.ts'
+import { useProjectCreateMutation } from '../utils/projects.ts'
+import { useClientCreateMutation } from '../utils/clients.ts'
+import { useClientsQuery, useProjectsQuery, useTasksQuery } from '@solidtime/composables'
 import { useMyMemberships } from '../utils/myMemberships.ts'
 import { activityTrackingEnabled } from '../utils/settings.ts'
 import { dayjs } from '../utils/dayjs.ts'
@@ -60,7 +60,6 @@ const RULES_QUERY_KEY = ['activityRules']
 const MATCH_TYPE_LABELS: Record<RuleMatchType, string> = {
     contains: 'contains',
     equals: 'is',
-    regex: 'matches regex',
 }
 
 const queryClient = useQueryClient()
@@ -75,17 +74,10 @@ const rulesQuery = useQuery({
     },
 })
 
-const { data: projectsResponse } = useQuery({
-    queryKey: ['projects', currentOrganizationId],
-    queryFn: () => getAllProjects(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
-
-const { data: tasksResponse } = useQuery({
-    queryKey: ['tasks', currentOrganizationId],
-    queryFn: () => getAllTasks(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
+// All pages, so organizations with many projects or tasks see all of them
+const { projects } = useProjectsQuery()
+const { tasks } = useTasksQuery()
+const { clients } = useClientsQuery()
 
 const showEditor = ref(false)
 
@@ -110,7 +102,6 @@ const rules = computed(() =>
         (rule) => rule.organizationId === currentOrganizationId.value
     )
 )
-const projects = computed(() => projectsResponse.value?.data ?? [])
 
 function projectName(projectId: string | null): string {
     if (!projectId) return 'No project'
@@ -154,7 +145,6 @@ async function refreshRules() {
 
 function toInput(rule: ActivityRule): ActivityRuleInput {
     return {
-        name: rule.name,
         enabled: rule.enabled,
         priority: rule.priority,
         appPattern: rule.appPattern,
@@ -180,7 +170,6 @@ const editorError = ref<string | null>(null)
 const saving = ref(false)
 
 const emptyForm = () => ({
-    name: '',
     appPattern: '',
     appMatch: 'equals' as RuleMatchType,
     titlePattern: '',
@@ -205,13 +194,6 @@ const openSections = ref<string[]>([])
 
 const { locked: billableRatesLocked } = useBillableRatesLock()
 
-const { data: clientsResponse } = useQuery({
-    queryKey: ['clients', currentOrganizationId],
-    queryFn: () => getAllClients(currentOrganizationId.value),
-    enabled: computed(() => !!currentOrganizationId.value),
-})
-const clients = computed(() => clientsResponse.value?.data ?? [])
-const tasks = computed(() => tasksResponse.value?.data ?? [])
 const currency = computed(() => currentMembership.value?.organization?.currency || 'USD')
 const organizationBillableRate = computed(
     () => (currentMembership.value?.organization?.billable_rate as number | null) ?? null
@@ -243,16 +225,6 @@ const billableModel = computed({
     set: (value: string) => (form.billable = value === 'true'),
 })
 
-// Shown as the rule's name in places that still need one (stored, suggestion hints)
-const derivedName = computed(
-    () =>
-        form.description.trim() ||
-        [form.appPattern, form.urlPattern, form.titlePattern]
-            .map((pattern) => pattern.trim())
-            .filter(Boolean)
-            .join(' · ')
-)
-
 // Set while openEditor fills the form, so loading a rule doesn't count as a change
 let fillingForm = false
 
@@ -278,7 +250,6 @@ function openEditor(rule: ActivityRule | null, prefill: RuleEditorPrefill = {}) 
         form,
         rule
             ? {
-                  name: rule.name,
                   appPattern: rule.appPattern ?? '',
                   appMatch: rule.appMatch,
                   titlePattern: rule.titlePattern ?? '',
@@ -313,7 +284,6 @@ const formInput = computed<ActivityRuleInput | null>(() => {
     if (!organizationId) return null
     const nextPriority = Math.max(-1, ...rules.value.map((rule) => rule.priority)) + 1
     return {
-        name: derivedName.value,
         enabled: form.enabled,
         priority: editingRule.value?.priority ?? nextPriority,
         appPattern: form.appPattern || null,
@@ -342,7 +312,8 @@ const previewQuery = useQuery({
     placeholderData: (previous) => previous,
     queryFn: async () => {
         const response = await window.electronAPI.previewActivityRule(
-            { ...debouncedInput.value!, name: debouncedInput.value!.name || 'Preview' },
+            // A plain copy: the debounced ref makes it reactive, which IPC can't clone
+            { ...debouncedInput.value! },
             dayjs().subtract(PREVIEW_DAYS, 'days').utc().format(),
             dayjs().utc().format()
         )

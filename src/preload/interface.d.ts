@@ -61,11 +61,8 @@ export interface WindowActivityTimelineEntry {
 
 export interface XWinExtensionStatus {
     applicable: boolean
-    currentDesktop: string
-    sessionType: string
-    installed: boolean
-    enabled: boolean
-    ready: boolean
+    /** restart: installed, GNOME Shell loads it after the next login */
+    state: 'missing' | 'restart' | 'disabled' | 'ready' | 'error'
     error?: string
 }
 
@@ -75,10 +72,9 @@ export interface XWinExtensionActionResult {
     error?: string
 }
 
-export type RuleMatchType = 'contains' | 'equals' | 'regex'
+export type RuleMatchType = 'contains' | 'equals'
 
 export interface ActivityRuleInput {
-    name: string
     enabled: boolean
     priority: number
     appPattern: string | null
@@ -112,7 +108,6 @@ export interface RulePreview {
 export interface RuleSuggestion {
     id: string
     ruleId: number
-    ruleName: string
     start: string
     end: string
     activeSeconds: number

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useQuery, useInfiniteQuery, useIsMutating } from '@tanstack/vue-query'
+import { useInfiniteQuery } from '@tanstack/vue-query'
 import { type Component, computed, onMounted, ref, watch, watchEffect } from 'vue'
 
 import {
@@ -12,16 +12,22 @@ import {
 } from '@solidtime/ui'
 import {
     emptyTimeEntry,
-    getCurrentTimeEntry,
-    getTimeEntriesPage,
-    useTimeEntryDeleteMutation,
+    getLastWorkTimeEntry,
+    queryKeys,
+    useClientsQuery,
+    useCurrentTimeEntrySync,
     useCurrentTimeEntryUpdateMutation,
-    useTimeEntriesUpdateMutation,
-    useTimeEntryUpdateMutation,
+    useProjectsQuery,
+    useTagsQuery,
+    useTasksQuery,
+    useTimer,
     useTimeEntriesDeleteMutation,
-} from '../utils/timeEntries.ts'
-import { getAllProjects, useProjectCreateMutation } from '../utils/projects.ts'
-import { getAllTasks } from '../utils/tasks.ts'
+    useTimeEntriesUpdateMutation,
+    useTimeEntryDeleteMutation,
+    useTimeEntryUpdateMutation,
+} from '@solidtime/composables'
+import { getTimeEntriesPage } from '../utils/timeEntries.ts'
+import { useProjectCreateMutation } from '../utils/projects.ts'
 import type {
     CreateClientBody,
     CreateProjectBody,
@@ -31,22 +37,25 @@ import type {
     TimeEntry,
     UpdateMultipleTimeEntriesChangeset,
 } from '@solidtime/api'
-import { getAllTags, useTagCreateMutation } from '../utils/tags.ts'
+import { useTagCreateMutation } from '../utils/tags.ts'
 import { LoadingSpinner } from '@solidtime/ui'
 
 import { useLiveTimer } from '../utils/liveTimer.ts'
 import { ClockIcon } from '@heroicons/vue/20/solid'
 import { CardTitle } from '@solidtime/ui'
 import { useElementVisibility } from '@vueuse/core'
-import { currentMembershipId, useMyMemberships } from '../utils/myMemberships.ts'
-import { getAllClients, useClientCreateMutation } from '../utils/clients.ts'
+import {
+    currentMembershipId,
+    selectOrganization,
+    useMyMemberships,
+} from '../utils/myMemberships.ts'
+import { useClientCreateMutation } from '../utils/clients.ts'
 import { dayjs } from '../utils/dayjs.ts'
 import { fromError } from 'zod-validation-error'
 import { apiClient } from '../utils/api'
 import { updateTrayState } from '../utils/tray'
 import { isTrayTimerActivated } from '../utils/settings'
 import { groupSimilarTimeEntriesSetting } from '../utils/timeEntryGrouping.ts'
-import { useTimer, getLastWorkTimeEntry } from '../utils/useTimer.ts'
 import { useBreaksEnabled } from '../utils/organization.ts'
 import { useRouter } from 'vue-router'
 import { useStorage } from '@vueuse/core'
@@ -103,7 +112,8 @@ const {
     hasNextPage,
     isFetchingNextPage,
 } = useInfiniteQuery({
-    queryKey: ['timeEntries', currentOrganizationId],
+    // The shared list key, the only list a stopped timer is inserted into
+    queryKey: computed(() => queryKeys.timeEntryList(currentOrganizationId.value)),
     queryFn: ({ pageParam }) =>
         getTimeEntriesPage(currentOrganizationId.value, currentMembershipId.value, pageParam),
     getNextPageParam: (lastPage) => {
@@ -122,24 +132,9 @@ const timeEntries = computed(() => {
     return timeEntriesInfiniteData.value.pages.flatMap((page) => page.data)
 })
 
-const pendingTimeEntryMutations = useIsMutating({
-    predicate: (mutation) => mutation.options.scope?.id === 'timeEntry',
-})
-
-const {
-    data: currentTimeEntryResponse,
-    isError: currentTimeEntryResponseIsError,
-    dataUpdatedAt: currentTimeEntryUpdatedAt,
-    errorUpdatedAt: currentTimeEntryErrorUpdatedAt,
-} = useQuery({
-    queryKey: ['currentTimeEntry'],
-    queryFn: () => getCurrentTimeEntry(),
-    staleTime: 0, // Always refetch on window focus to catch external changes
-    // While time-entry mutations are in flight the server state is transiently
-    // behind (e.g. between stopping work and creating a break), so don't fetch;
-    // the query refetches once the mutation queue has drained
-    enabled: computed(() => pendingTimeEntryMutations.value === 0),
-})
+// Keeps the running timer in sync with the server, e.g. when it was started or
+// stopped in another app
+useCurrentTimeEntrySync()
 
 // Only work entries qualify — continuing or resuming from the widget/tray must never restart a break
 watch(timeEntries, () => {
@@ -149,58 +144,15 @@ watch(timeEntries, () => {
     }
 })
 
-function reconcileCurrentTimeEntry() {
-    if (currentTimeEntryResponseIsError.value) {
-        // Only reset if we had a previously started timer (has an ID)
-        // Don't reset if user is preparing a new time entry (no ID yet)
-        if (currentTimeEntry.value.id !== '') {
-            currentTimeEntry.value = { ...emptyTimeEntry }
-        }
-        return
-    }
-
-    if (currentTimeEntryResponse.value?.data) {
-        currentTimeEntry.value = { ...currentTimeEntryResponse.value?.data }
-    } else if (currentTimeEntry.value.id !== '') {
-        // Server says no active time entry, but we have one locally
-        // (e.g. stopped from another app) — clear it
-        currentTimeEntry.value = { ...emptyTimeEntry }
-    }
-}
-
-// The timestamps bump on every fetch settle, even when structural sharing
-// keeps the data reference identical — a plain watch on the response would
-// miss the refetch-after-drain when the server state ended up unchanged
-watch([currentTimeEntryUpdatedAt, currentTimeEntryErrorUpdatedAt], reconcileCurrentTimeEntry)
-
-const { data: projectsResponse } = useQuery({
-    queryKey: ['projects', currentOrganizationId],
-    queryFn: () => getAllProjects(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-
+// All pages, so organizations with many projects or tasks see all of them. The
+// lists stay undefined until loaded, so the table waits for project names.
+const { data: projectsResponse } = useProjectsQuery()
 const projects = computed(() => projectsResponse.value?.data)
-
-const { data: clientsResponse } = useQuery({
-    queryKey: ['clients', currentOrganizationId],
-    queryFn: () => getAllClients(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-
+const { data: clientsResponse } = useClientsQuery()
 const clients = computed(() => clientsResponse.value?.data ?? [])
-
-const { data: tasksResponse } = useQuery({
-    queryKey: ['tasks', currentOrganizationId],
-    queryFn: () => getAllTasks(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
+const { data: tasksResponse } = useTasksQuery()
 const tasks = computed(() => tasksResponse.value?.data)
-
-const { data: tagsResponse } = useQuery({
-    queryKey: ['tags', currentOrganizationId],
-    queryFn: () => getAllTags(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
+const { data: tagsResponse } = useTagsQuery()
 const tags = computed(() => tagsResponse.value?.data)
 
 const currentTimeEntryUpdateMutation = useCurrentTimeEntryUpdateMutation()
@@ -322,15 +274,8 @@ async function createClient(client: CreateClientBody) {
     return response['data']
 }
 
-const { memberships } = useMyMemberships()
-
 function switchOrganization() {
-    const newMembershipId = memberships.value.find(
-        (membership) => membership.organization.id === currentTimeEntry.value.organization_id
-    )?.id
-    if (newMembershipId) {
-        currentMembershipId.value = newMembershipId
-    }
+    selectOrganization(currentTimeEntry.value.organization_id)
 }
 
 function deleteSelected() {

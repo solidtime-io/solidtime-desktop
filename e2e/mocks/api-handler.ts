@@ -26,6 +26,10 @@ export interface MockState {
     clients: ReturnType<typeof createDefaultMockData>['clients']
     timeEntries: ReturnType<typeof createDefaultMockData>['timeEntries']
     activeTimeEntry: ReturnType<typeof createTimeEntry> | null
+    /** Page size of the project, task, tag and client lists, like the server's PAGINATION_PER_PAGE_DEFAULT */
+    perPage: number
+    /** Access tokens the API answers with 401, e.g. to test the token refresh */
+    expiredAccessTokens: string[]
 }
 
 function jsonResponse(route: Route, data: unknown, status = 200) {
@@ -33,6 +37,18 @@ function jsonResponse(route: Route, data: unknown, status = 200) {
         status,
         contentType: 'application/json',
         body: JSON.stringify(data),
+    })
+}
+
+/**
+ * Responds with one page of a list, like the paginated list endpoints of the API.
+ */
+function paginatedResponse(route: Route, url: string, items: unknown[], perPage: number) {
+    const page = Number(new URL(url).searchParams.get('page') ?? '1')
+    const lastPage = Math.max(1, Math.ceil(items.length / perPage))
+    return jsonResponse(route, {
+        data: items.slice((page - 1) * perPage, page * perPage),
+        meta: { current_page: page, last_page: lastPage, per_page: perPage, total: items.length },
     })
 }
 
@@ -56,6 +72,8 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
     const state: MockState = sharedState ?? {
         ...createDefaultMockData(),
         activeTimeEntry: null,
+        perPage: 500,
+        expiredAccessTokens: [],
     }
 
     // Single catch-all handler for all API and OAuth requests.
@@ -68,6 +86,14 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
         // Only intercept API and OAuth requests
         if (!pathname.includes('/api/v1/') && !pathname.includes('/oauth/')) {
             return route.fallback()
+        }
+
+        const authorization = route.request().headers()['authorization'] ?? ''
+        if (
+            pathname.includes('/api/v1/') &&
+            state.expiredAccessTokens.some((token) => authorization === `Bearer ${token}`)
+        ) {
+            return jsonResponse(route, { message: 'Unauthenticated.' }, 401)
         }
 
         // POST /oauth/token (token refresh)
@@ -121,16 +147,23 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
         // /api/v1/organizations/:org/time-entries/:id (specific entry)
         const timeEntryMatch = pathname.match(/\/organizations\/[^/]+\/time-entries\/([^/]+)$/)
         if (timeEntryMatch && timeEntryMatch[1] !== 'active') {
+            const id = timeEntryMatch[1]
+            const isActive = state.activeTimeEntry?.id === id
             if (method === 'PUT') {
                 const body = route.request().postDataJSON()
-                const updatedEntry = { ...state.activeTimeEntry, ...body }
+                const existing = isActive
+                    ? state.activeTimeEntry
+                    : state.timeEntries.find((entry) => entry.id === id)
+                const updatedEntry = { ...existing, ...body, id }
                 if (body.end) {
-                    // Stopping the entry
-                    state.activeTimeEntry = null
-                    state.timeEntries = [
-                        updatedEntry,
-                        ...state.timeEntries.filter((entry) => entry.id !== updatedEntry.id),
-                    ]
+                    // A stopped or finished entry
+                    if (isActive) {
+                        state.activeTimeEntry = null
+                    }
+                    const rest = state.timeEntries.filter((entry) => entry.id !== id)
+                    state.timeEntries = isActive
+                        ? [updatedEntry, ...rest]
+                        : state.timeEntries.map((entry) => (entry.id === id ? updatedEntry : entry))
                 } else {
                     // In-place edit of the running entry (e.g. changing its start time)
                     state.activeTimeEntry = updatedEntry
@@ -138,6 +171,10 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
                 return jsonResponse(route, { data: updatedEntry })
             }
             if (method === 'DELETE') {
+                if (isActive) {
+                    state.activeTimeEntry = null
+                }
+                state.timeEntries = state.timeEntries.filter((entry) => entry.id !== id)
                 return route.fulfill({ status: 204 })
             }
             return route.fallback()
@@ -185,10 +222,20 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
                 return jsonResponse(route, { data: newEntry }, 201)
             }
             if (method === 'PATCH') {
-                return jsonResponse(route, { data: state.timeEntries })
+                const { ids, changes } = route.request().postDataJSON() as {
+                    ids: string[]
+                    changes: Record<string, unknown>
+                }
+                state.timeEntries = state.timeEntries.map((entry) =>
+                    ids.includes(entry.id) ? { ...entry, ...changes } : entry
+                )
+                return jsonResponse(route, { success: ids, error: [] })
             }
             if (method === 'DELETE') {
-                return route.fulfill({ status: 204 })
+                const params = new URL(url).searchParams
+                const ids = [...params.getAll('ids[]'), ...params.getAll('ids')]
+                state.timeEntries = state.timeEntries.filter((entry) => !ids.includes(entry.id))
+                return jsonResponse(route, { success: ids, error: [] })
             }
             return route.fallback()
         }
@@ -196,7 +243,7 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
         // /api/v1/organizations/:org/projects
         if (pathname.match(/\/organizations\/[^/]+\/projects$/)) {
             if (method === 'GET') {
-                return jsonResponse(route, { data: state.projects })
+                return paginatedResponse(route, url, state.projects, state.perPage)
             }
             if (method === 'POST') {
                 const body = route.request().postDataJSON()
@@ -210,7 +257,7 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
         // /api/v1/organizations/:org/tags
         if (pathname.match(/\/organizations\/[^/]+\/tags$/)) {
             if (method === 'GET') {
-                return jsonResponse(route, { data: state.tags })
+                return paginatedResponse(route, url, state.tags, state.perPage)
             }
             if (method === 'POST') {
                 const body = route.request().postDataJSON()
@@ -223,13 +270,13 @@ export async function setupApiMocks(page: Page, sharedState?: MockState): Promis
 
         // GET /api/v1/organizations/:org/tasks
         if (pathname.match(/\/organizations\/[^/]+\/tasks$/) && method === 'GET') {
-            return jsonResponse(route, { data: state.tasks })
+            return paginatedResponse(route, url, state.tasks, state.perPage)
         }
 
         // /api/v1/organizations/:org/clients
         if (pathname.match(/\/organizations\/[^/]+\/clients$/)) {
             if (method === 'GET') {
-                return jsonResponse(route, { data: state.clients })
+                return paginatedResponse(route, url, state.clients, state.perPage)
             }
             if (method === 'POST') {
                 const body = route.request().postDataJSON()

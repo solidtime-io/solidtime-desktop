@@ -12,7 +12,7 @@ import { getCurrentActivity } from '../activityTracker'
 import { getIdleIntervals } from '../idlePeriods'
 import { logger } from '../logger'
 import { mergeIntervals, subtractIntervals, type Interval } from '../intervals'
-import { compileMatcher, validatePattern } from './matcher'
+import { compileMatcher, RULE_MATCH_TYPES } from './matcher'
 import {
     computeRuleSuggestions,
     type ActivityInterval,
@@ -29,7 +29,6 @@ const RANGE_PADDING_MS = 6 * 60 * 60 * 1000
 const MAX_THRESHOLD_MINUTES = 8 * 60
 
 export interface ActivityRuleInput {
-    name: string
     enabled: boolean
     priority: number
     appPattern: string | null
@@ -75,7 +74,6 @@ function emptyToNull(value: string | null | undefined): string | null {
 
 export function sanitizeRuleInput(input: ActivityRuleInput) {
     return {
-        name: input.name.trim(),
         enabled: Boolean(input.enabled),
         priority: Math.floor(Number(input.priority) || 0),
         appPattern: emptyToNull(input.appPattern),
@@ -95,9 +93,6 @@ export function sanitizeRuleInput(input: ActivityRuleInput) {
 }
 
 export function validateRuleInput(input: ActivityRuleInput): string | null {
-    if (!input.name || input.name.trim().length === 0) {
-        return 'Rule name is required'
-    }
     if (!input.organizationId) {
         return 'Organization is required'
     }
@@ -111,8 +106,9 @@ export function validateRuleInput(input: ActivityRuleInput): string | null {
         return 'Add at least one condition (application, window title or URL)'
     }
     for (const condition of setConditions) {
-        const error = validatePattern(condition.pattern!.trim(), condition.match)
-        if (error) return `${condition.label}: ${error}`
+        if (!RULE_MATCH_TYPES.includes(condition.match)) {
+            return `${condition.label}: Unknown match type: ${condition.match}`
+        }
     }
     for (const [label, value, min] of [
         ['Merge gap', input.mergeGapMinutes, 0],
@@ -128,7 +124,6 @@ export function validateRuleInput(input: ActivityRuleInput): string | null {
 function toSuggestionRule(rule: ActivityRule): SuggestionRule {
     return {
         id: rule.id,
-        name: rule.name,
         priority: rule.priority,
         appPattern: rule.appPattern,
         appMatch: rule.appMatch,

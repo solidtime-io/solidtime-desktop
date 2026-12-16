@@ -6,7 +6,7 @@ import { useLiveTimer } from '../utils/liveTimer'
 import { useMyMemberships } from '../utils/myMemberships'
 import { computed, watchEffect } from 'vue'
 import { useStorage } from '@vueuse/core'
-import { emptyTimeEntry } from '../utils/timeEntries'
+import { emptyTimeEntry, queryKeys } from '@solidtime/composables'
 import { useQuery } from '@tanstack/vue-query'
 import { getAllProjects } from '../utils/projects'
 import { getAllTasks } from '../utils/tasks'
@@ -51,30 +51,21 @@ function startBreak() {
 function resumeAfterBreak() {
     sendEventToWindow('main', 'resumeAfterBreak')
 }
+// The running entry may belong to another organization than the selected one,
+// so these load that organization's lists under the shared keys
 const { data: projectsResponse } = useQuery({
-    queryKey: ['projects', organizationIdToLoad],
-    queryFn: () => getAllProjects(organizationIdToLoad.value),
+    queryKey: computed(() => queryKeys.projects(organizationIdToLoad.value)),
+    queryFn: () => getAllProjects(organizationIdToLoad.value!),
     enabled: currentOrganizationLoaded,
 })
 
 const { data: tasksResponse } = useQuery({
-    queryKey: ['tasks', organizationIdToLoad],
-    queryFn: () => getAllTasks(organizationIdToLoad.value),
+    queryKey: computed(() => queryKeys.tasks(organizationIdToLoad.value)),
+    queryFn: () => getAllTasks(organizationIdToLoad.value!),
     enabled: currentOrganizationLoaded,
 })
 
-const { data: currentTimeEntryTasksResponse } = useQuery({
-    queryKey: ['tasks', currentTimeEntry.value.organization_id],
-    queryFn: () => getAllTasks(currentTimeEntry.value.organization_id),
-    enabled: currentOrganizationLoaded,
-})
-
-const tasks = computed(() => {
-    if (isRunning.value) {
-        return currentTimeEntryTasksResponse.value?.data
-    }
-    return tasksResponse.value?.data
-})
+const tasks = computed(() => tasksResponse.value?.data)
 const projects = computed(() => {
     return projectsResponse.value?.data
 })

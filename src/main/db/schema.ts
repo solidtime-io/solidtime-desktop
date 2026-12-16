@@ -144,7 +144,7 @@ export function validateNewWindowActivity(activity: NewWindowActivity): void {
 /**
  * How a rule condition compares against an activity field (case-insensitive).
  */
-export type RuleMatchType = 'contains' | 'equals' | 'regex'
+export type RuleMatchType = 'contains' | 'equals'
 
 /**
  * Activity rules: turn recorded window activity that matches an application
@@ -153,7 +153,6 @@ export type RuleMatchType = 'contains' | 'equals' | 'regex'
  */
 export const activityRules = sqliteTable('activity_rules', {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     // Lower value wins when several rules match the same activity
     priority: integer('priority').notNull().default(0),

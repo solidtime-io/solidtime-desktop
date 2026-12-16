@@ -1,0 +1,1 @@
+ALTER TABLE `activity_rules` DROP COLUMN `name`;

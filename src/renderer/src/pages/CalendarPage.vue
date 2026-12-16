@@ -2,10 +2,18 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, onActivated, ref } from 'vue'
 import { TimeEntryCalendar, LoadingSpinner } from '@solidtime/ui'
-import { getAllProjects, useProjectCreateMutation } from '../utils/projects.ts'
-import { getAllTasks } from '../utils/tasks.ts'
-import { getAllTags, useTagCreateMutation } from '../utils/tags.ts'
-import { getAllClients, useClientCreateMutation } from '../utils/clients.ts'
+import { useProjectCreateMutation } from '../utils/projects.ts'
+import { useTagCreateMutation } from '../utils/tags.ts'
+import { useClientCreateMutation } from '../utils/clients.ts'
+import {
+    useClientsQuery,
+    useProjectsQuery,
+    useTagsQuery,
+    useTasksQuery,
+    useTimeEntryCreateMutation,
+    useTimeEntryDeleteMutation,
+    useTimeEntryUpdateMutation,
+} from '@solidtime/composables'
 import { currentMembershipId, useMyMemberships } from '../utils/myMemberships.ts'
 import { dayjs } from '../utils/dayjs.ts'
 import { useRoute } from 'vue-router'
@@ -67,9 +75,7 @@ const calendarSuggestions = computed<CalendarSuggestion[]>(() =>
             projectId: suggestion.projectId,
             taskId: suggestion.taskId,
             billable: suggestion.billable,
-            hint: suggestion.evidence.length
-                ? `${suggestion.ruleName}: ${suggestion.evidence.join(' · ')}`
-                : suggestion.ruleName,
+            hint: suggestion.evidence.join(' · ') || null,
         }
     })
 )
@@ -171,33 +177,11 @@ const currentTimeEntries = computed(() => {
     return timeEntryResponse?.value?.data || []
 })
 
-const { data: projectsResponse } = useQuery({
-    queryKey: ['projects', currentOrganizationId],
-    queryFn: () => getAllProjects(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-const projects = computed(() => projectsResponse.value?.data ?? [])
-
-const { data: tasksResponse } = useQuery({
-    queryKey: ['tasks', currentOrganizationId],
-    queryFn: () => getAllTasks(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-const tasks = computed(() => tasksResponse.value?.data ?? [])
-
-const { data: tagsResponse } = useQuery({
-    queryKey: ['tags', currentOrganizationId],
-    queryFn: () => getAllTags(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-const tags = computed(() => tagsResponse.value?.data ?? [])
-
-const { data: clientsResponse } = useQuery({
-    queryKey: ['clients', currentOrganizationId],
-    queryFn: () => getAllClients(currentOrganizationId.value),
-    enabled: currentOrganizationLoaded,
-})
-const clients = computed(() => clientsResponse.value?.data ?? [])
+// All pages, so organizations with many projects or tasks see all of them
+const { projects } = useProjectsQuery()
+const { tasks } = useTasksQuery()
+const { tags } = useTagsQuery()
+const { clients } = useClientsQuery()
 
 const queryClient = useQueryClient()
 
@@ -207,69 +191,46 @@ onActivated(() => {
     })
 })
 
+// The shared mutations queue behind running timer changes and update the
+// cached lists optimistically
+const timeEntryCreate = useTimeEntryCreateMutation()
+const timeEntryUpdate = useTimeEntryUpdateMutation()
+const timeEntryDelete = useTimeEntryDeleteMutation()
+
 async function createTimeEntry(entry: Omit<TimeEntry, 'id' | 'organization_id' | 'user_id'>) {
     if (!currentOrganizationId.value || !currentMembershipId.value) {
         throw new Error('No organization or member selected')
     }
-    await apiClient.value.createTimeEntry(
-        {
-            member_id: currentMembershipId.value,
-            project_id: (entry.project_id as string | null) ?? null,
-            task_id: (entry.task_id as string | null) ?? null,
-            start: entry.start as string,
-            end: (entry.end as string | null) ?? null,
-            description: (entry.description as string | null) ?? null,
-            billable: entry.billable as boolean,
-            type: (entry.type as 'work' | 'break' | undefined) ?? 'work',
-            tags: (entry.tags as string[] | null) ?? null,
-        },
-        {
-            params: { organization: currentOrganizationId.value },
-        }
-    )
-    queryClient.invalidateQueries({ queryKey: ['timeEntries', currentOrganizationId.value] })
-    queryClient.invalidateQueries({ queryKey: ['currentTimeEntry'] })
+    await timeEntryCreate.mutateAsync({
+        member_id: currentMembershipId.value,
+        project_id: (entry.project_id as string | null) ?? null,
+        task_id: (entry.task_id as string | null) ?? null,
+        start: entry.start as string,
+        end: (entry.end as string | null) ?? null,
+        description: (entry.description as string | null) ?? null,
+        billable: entry.billable as boolean,
+        type: (entry.type as 'work' | 'break' | undefined) ?? 'work',
+        tags: (entry.tags as string[] | null) ?? null,
+    })
 }
 
 async function updateTimeEntry(entry: TimeEntry) {
-    if (!currentOrganizationId.value) {
-        throw new Error('No organization selected')
-    }
-    await apiClient.value.updateTimeEntry(
-        {
-            member_id: (entry.member_id as string) ?? undefined,
-            project_id: (entry.project_id as string | null) ?? null,
-            task_id: (entry.task_id as string | null) ?? null,
-            start: entry.start as string,
-            end: (entry.end as string | null) ?? null,
-            description: (entry.description as string | null) ?? null,
-            billable: entry.billable as boolean,
-            type: (entry.type as 'work' | 'break' | undefined) ?? 'work',
-            tags: (entry.tags as string[] | null) ?? null,
-        },
-        {
-            params: {
-                organization: currentOrganizationId.value,
-                timeEntry: entry.id as string,
-            },
-        }
-    )
-    queryClient.invalidateQueries({ queryKey: ['timeEntries', currentOrganizationId.value] })
-    queryClient.invalidateQueries({ queryKey: ['currentTimeEntry'] })
+    await timeEntryUpdate.mutateAsync({
+        ...entry,
+        organization_id: entry.organization_id || currentOrganizationId.value || '',
+        type: entry.type ?? 'work',
+    })
 }
 
 async function deleteTimeEntry(timeEntryId: string) {
     if (!currentOrganizationId.value) {
         throw new Error('No organization selected')
     }
-    await apiClient.value.deleteTimeEntry(undefined, {
-        params: {
-            organization: currentOrganizationId.value,
-            timeEntry: timeEntryId,
-        },
-    })
-    queryClient.invalidateQueries({ queryKey: ['timeEntries', currentOrganizationId.value] })
-    queryClient.invalidateQueries({ queryKey: ['currentTimeEntry'] })
+    const timeEntry = currentTimeEntries.value.find((entry) => entry.id === timeEntryId)
+    await timeEntryDelete.mutateAsync(
+        timeEntry ??
+            ({ id: timeEntryId, organization_id: currentOrganizationId.value } as TimeEntry)
+    )
 }
 
 const projectCreateMutation = useProjectCreateMutation()

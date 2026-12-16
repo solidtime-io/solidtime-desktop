@@ -4,9 +4,6 @@
 
 Desktop Application for Solidtime - The modern open-source time-tracker for macOS, Windows and Linux.
 
-> [!WARNING]
-> This client is currently in beta, if you run into any problems please open an issue.
-
 Download the latest versions:
 
 -   mac OS (Silicon): [Download](https://github.com/solidtime-io/solidtime-desktop/releases/latest/download/solidtime-arm64.dmg)
@@ -21,12 +18,6 @@ Download the latest versions:
 -   Linux (tar.gz, x86): [Download](https://github.com/solidtime-io/solidtime-desktop/releases/latest/download/solidtime-x64.tar.gz)
 
 You can find the latest versions [here](https://github.com/solidtime-io/solidtime-desktop/releases)
-
-Additionally you can install the app via
-
-<a href="https://snapcraft.io/solidtime">
-  <img alt="Get it from the Snap Store" src="https://snapcraft.io/static/images/badges/en/snap-store-white.svg" />
-</a>
 
 ## Self-Hosted Setup Instructions
 

@@ -3,7 +3,7 @@ import { useStorage } from '@vueuse/core'
 import { showMainWindow } from './window'
 import { currentMembershipId } from './myMemberships'
 import { type QueryClient } from '@tanstack/vue-query'
-import { emptyTimeEntry } from './timeEntries'
+import { emptyTimeEntry } from '@solidtime/composables'
 
 const challenge = ref('')
 const state = ref('')

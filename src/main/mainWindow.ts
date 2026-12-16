@@ -78,16 +78,16 @@ export function initializeMainWindow(icon: string) {
         forcequit = true
     })
 
-    let shownAtStartup = false
-    const showAtStartup = () => {
-        if (shownAtStartup || isE2ETesting()) return
-        shownAtStartup = true
-        mainWindow.show()
+    const showInitially = () => {
+        if (!isE2ETesting()) mainWindow.show()
     }
-    mainWindow.once('ready-to-show', showAtStartup)
-    // Wayland compositors send no frame callbacks to a window that was never
-    // mapped, so ready-to-show may not fire there; fall back to the page load.
-    mainWindow.webContents.once('did-finish-load', () => setTimeout(showAtStartup, 500))
+    // On Linux (GNOME Wayland) a hidden window sometimes never renders, so
+    // 'ready-to-show' never fires and the window stays hidden
+    if (process.platform === 'linux') {
+        mainWindow.webContents.once('did-finish-load', showInitially)
+    } else {
+        mainWindow.once('ready-to-show', showInitially)
+    }
 
     mainWindowInstance = mainWindow
     return mainWindow

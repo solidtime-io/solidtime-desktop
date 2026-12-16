@@ -4,6 +4,13 @@ import './style.css'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import router from './router'
 import { setupQuerySync } from './utils/querySync'
+import { SolidtimeComposables } from '@solidtime/composables'
+import { apiClient } from './utils/api'
+import {
+    currentMembershipId,
+    currentOrganizationId,
+    selectOrganization,
+} from './utils/myMemberships'
 
 const app = createApp(App)
 
@@ -86,4 +93,10 @@ focusManager.setEventListener((handleFocus) => {
 
 app.use(router)
 app.use(VueQueryPlugin, { queryClient })
+app.use(SolidtimeComposables, {
+    apiClient: () => apiClient.value,
+    currentOrganizationId,
+    currentMembershipId,
+    selectOrganization,
+})
 app.mount('#app')
