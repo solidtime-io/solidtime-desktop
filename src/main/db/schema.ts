@@ -144,7 +144,7 @@ export function validateNewWindowActivity(activity: NewWindowActivity): void {
 /**
  * How a rule condition compares against an activity field (case-insensitive).
  */
-export type RuleMatchType = 'contains' | 'equals' | 'regex'
+export type RuleMatchType = 'contains' | 'equals'
 
 /**
  * Activity rules: turn recorded window activity that matches an application
