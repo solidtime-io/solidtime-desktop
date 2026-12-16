@@ -78,11 +78,16 @@ export function initializeMainWindow(icon: string) {
         forcequit = true
     })
 
-    mainWindow.on('ready-to-show', () => {
-        if (!isE2ETesting()) {
-            mainWindow.show()
-        }
-    })
+    const showInitially = () => {
+        if (!isE2ETesting()) mainWindow.show()
+    }
+    // On Linux (GNOME Wayland) a hidden window sometimes never renders, so
+    // 'ready-to-show' never fires and the window stays hidden
+    if (process.platform === 'linux') {
+        mainWindow.webContents.once('did-finish-load', showInitially)
+    } else {
+        mainWindow.once('ready-to-show', showInitially)
+    }
 
     mainWindowInstance = mainWindow
     return mainWindow
