@@ -75,7 +75,7 @@ export interface XWinExtensionActionResult {
     error?: string
 }
 
-export type RuleMatchType = 'contains' | 'equals' | 'regex'
+export type RuleMatchType = 'contains' | 'equals'
 
 export interface ActivityRuleInput {
     name: string
