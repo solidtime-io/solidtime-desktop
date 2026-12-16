@@ -5,12 +5,7 @@ import { isDomain } from './appIcons.ts'
 export type RuleEditorPrefill = Partial<
     Pick<
         ActivityRuleInput,
-        | 'appPattern'
-        | 'appMatch'
-        | 'titlePattern'
-        | 'titleMatch'
-        | 'urlPattern'
-        | 'urlMatch'
+        'appPattern' | 'appMatch' | 'titlePattern' | 'titleMatch' | 'urlPattern' | 'urlMatch'
     >
 >
 
