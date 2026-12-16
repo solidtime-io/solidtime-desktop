@@ -153,7 +153,6 @@ export type RuleMatchType = 'contains' | 'equals'
  */
 export const activityRules = sqliteTable('activity_rules', {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    name: text('name').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     // Lower value wins when several rules match the same activity
     priority: integer('priority').notNull().default(0),

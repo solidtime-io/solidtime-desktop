@@ -78,7 +78,6 @@ export interface XWinExtensionActionResult {
 export type RuleMatchType = 'contains' | 'equals'
 
 export interface ActivityRuleInput {
-    name: string
     enabled: boolean
     priority: number
     appPattern: string | null
@@ -112,7 +111,6 @@ export interface RulePreview {
 export interface RuleSuggestion {
     id: string
     ruleId: number
-    ruleName: string
     start: string
     end: string
     activeSeconds: number

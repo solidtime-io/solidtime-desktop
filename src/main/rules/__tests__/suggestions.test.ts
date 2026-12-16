@@ -13,7 +13,6 @@ const iso = (minutes: number) => new Date(min(minutes)).toISOString()
 function rule(overrides: Partial<SuggestionRule> = {}): SuggestionRule {
     return {
         id: 1,
-        name: 'Writing',
         priority: 0,
         appPattern: 'LibreOffice',
         appMatch: 'equals',
@@ -131,10 +130,9 @@ describe('computeRuleSuggestions', () => {
     it('gives each activity to the highest-priority matching rule', () => {
         const suggestions = compute({
             rules: [
-                rule({ id: 1, name: 'Any browser', appPattern: 'Chrome', priority: 1 }),
+                rule({ id: 1, appPattern: 'Chrome', priority: 1 }),
                 rule({
                     id: 2,
-                    name: 'Client A',
                     appPattern: null,
                     urlPattern: 'client-a.com',
                     priority: 0,
@@ -145,19 +143,18 @@ describe('computeRuleSuggestions', () => {
                 act(40, 60, 'Chrome', 'News', 'https://news.example'),
             ],
         })
-        expect(suggestions.map((s) => [s.ruleName, s.start, s.end])).toEqual([
-            ['Client A', iso(0), iso(30)],
-            ['Any browser', iso(40), iso(60)],
+        expect(suggestions.map((s) => [s.ruleId, s.start, s.end])).toEqual([
+            [2, iso(0), iso(30)],
+            [1, iso(40), iso(60)],
         ])
     })
 
     it('keeps lower-priority suggestions out of time a higher-priority one bridged', () => {
         const suggestions = compute({
             rules: [
-                rule({ id: 1, name: 'Writing', priority: 0, mergeGapMinutes: 10 }),
+                rule({ id: 1, priority: 0, mergeGapMinutes: 10 }),
                 rule({
                     id: 2,
-                    name: 'Mail',
                     appPattern: 'Mail',
                     priority: 1,
                     minDurationMinutes: 1,
@@ -166,7 +163,7 @@ describe('computeRuleSuggestions', () => {
             // Mail sits inside a gap the writing rule bridges
             activities: [act(0, 20), act(20, 25, 'Mail'), act(25, 40)],
         })
-        expect(suggestions.map((s) => s.ruleName)).toEqual(['Writing'])
+        expect(suggestions.map((s) => s.ruleId)).toEqual([1])
     })
 
     it('hides a dismissed suggestion of the same rule', () => {
