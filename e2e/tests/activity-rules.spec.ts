@@ -147,7 +147,7 @@ test.describe('Activity rules', () => {
         expect(await getSuggestions(page, organizationId)).toHaveLength(0)
     })
 
-    test('matches by URL and rejects an invalid regex', async ({ page, mockState }) => {
+    test('matches by URL', async ({ page, mockState }) => {
         await page.getByRole('button', { name: 'Add Rule' }).click()
         await page.locator('#ruleDescription').fill('Reading')
         await page.getByRole('button', { name: 'Advanced conditions' }).click()
@@ -156,13 +156,6 @@ test.describe('Activity rules', () => {
             'matched 40m in Google Chrome'
         )
 
-        await page.getByRole('combobox', { name: 'Window title match type' }).click()
-        await page.getByRole('option', { name: 'matches regex' }).click()
-        await page.locator('#rule-title').fill('(')
-        await page.getByRole('button', { name: 'Save Rule' }).click()
-        await expect(page.getByText(/^Window title:/)).toBeVisible()
-
-        await page.locator('#rule-title').fill('')
         await page.getByRole('button', { name: 'Save Rule' }).click()
         await expect(page.getByTestId('activity-rule')).toHaveCount(1)
 

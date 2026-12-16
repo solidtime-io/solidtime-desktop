@@ -38,10 +38,14 @@ describe('validateRuleInput', () => {
         expect(validateRuleInput({ ...valid, appPattern: ' ' })).toMatch(/at least one condition/)
     })
 
-    it('reports invalid regular expressions with the field name', () => {
-        expect(validateRuleInput({ ...valid, titlePattern: '(', titleMatch: 'regex' })).toMatch(
-            /^Window title:/
-        )
+    it('reports an unknown match type with the field name', () => {
+        expect(
+            validateRuleInput({
+                ...valid,
+                titlePattern: 'invoice',
+                titleMatch: 'regex' as Input['titleMatch'],
+            })
+        ).toMatch(/^Window title: Unknown match type/)
     })
 
     it('checks threshold bounds', () => {

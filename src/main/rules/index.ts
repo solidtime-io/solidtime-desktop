@@ -12,7 +12,7 @@ import { getCurrentActivity } from '../activityTracker'
 import { getIdleIntervals } from '../idlePeriods'
 import { logger } from '../logger'
 import { mergeIntervals, subtractIntervals, type Interval } from '../intervals'
-import { compileMatcher, validatePattern } from './matcher'
+import { compileMatcher, RULE_MATCH_TYPES } from './matcher'
 import {
     computeRuleSuggestions,
     type ActivityInterval,
@@ -111,8 +111,9 @@ export function validateRuleInput(input: ActivityRuleInput): string | null {
         return 'Add at least one condition (application, window title or URL)'
     }
     for (const condition of setConditions) {
-        const error = validatePattern(condition.pattern!.trim(), condition.match)
-        if (error) return `${condition.label}: ${error}`
+        if (!RULE_MATCH_TYPES.includes(condition.match)) {
+            return `${condition.label}: Unknown match type: ${condition.match}`
+        }
     }
     for (const [label, value, min] of [
         ['Merge gap', input.mergeGapMinutes, 0],

@@ -60,7 +60,6 @@ const RULES_QUERY_KEY = ['activityRules']
 const MATCH_TYPE_LABELS: Record<RuleMatchType, string> = {
     contains: 'contains',
     equals: 'is',
-    regex: 'matches regex',
 }
 
 const queryClient = useQueryClient()
