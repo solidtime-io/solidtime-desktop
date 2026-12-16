@@ -10,7 +10,6 @@ const { sanitizeRuleInput, validateRuleInput } = await import('../index')
 type Input = Parameters<typeof validateRuleInput>[0]
 
 const valid: Input = {
-    name: 'Writing',
     enabled: true,
     priority: 0,
     appPattern: 'LibreOffice',
@@ -33,8 +32,7 @@ describe('validateRuleInput', () => {
         expect(validateRuleInput(valid)).toBeNull()
     })
 
-    it('requires a name and at least one condition', () => {
-        expect(validateRuleInput({ ...valid, name: '  ' })).toMatch(/name/)
+    it('requires at least one condition', () => {
         expect(validateRuleInput({ ...valid, appPattern: ' ' })).toMatch(/at least one condition/)
     })
 

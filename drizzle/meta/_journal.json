@@ -1,34 +1,41 @@
 {
-    "version": "7",
-    "dialect": "sqlite",
-    "entries": [
-        {
-            "idx": 0,
-            "version": "6",
-            "when": 1766337452313,
-            "tag": "0000_panoramic_catseye",
-            "breakpoints": true
-        },
-        {
-            "idx": 1,
-            "version": "6",
-            "when": 1774893874507,
-            "tag": "0001_familiar_infant_terrible",
-            "breakpoints": true
-        },
-        {
-            "idx": 2,
-            "version": "6",
-            "when": 1785753532259,
-            "tag": "0002_mature_giant_man",
-            "breakpoints": true
-        },
-        {
-            "idx": 3,
-            "version": "6",
-            "when": 1796305057367,
-            "tag": "0003_activity_rules",
-            "breakpoints": true
-        }
-    ]
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1766337452313,
+      "tag": "0000_panoramic_catseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1774893874507,
+      "tag": "0001_familiar_infant_terrible",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1785753532259,
+      "tag": "0002_mature_giant_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796305057367,
+      "tag": "0003_activity_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797433745449,
+      "tag": "0004_drop_rule_name",
+      "breakpoints": true
+    }
+  ]
 }

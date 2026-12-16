@@ -61,7 +61,6 @@ async function createReportRule(page: Page, organizationId: string) {
     const created = await page.evaluate(
         (organizationId) =>
             window.electronAPI.createActivityRule({
-                name: 'Report writing',
                 enabled: true,
                 priority: 0,
                 appPattern: 'LibreOffice',
@@ -132,7 +131,6 @@ test.describe('Activity rules', () => {
         const suggestions = await getSuggestions(page, organizationId)
         expect(suggestions).toHaveLength(1)
         expect(suggestions[0]).toMatchObject({
-            ruleName: 'Report writing',
             description: 'Report writing',
             projectId: mockState.projects[0].id,
             activeSeconds: 37 * 60,
@@ -160,7 +158,7 @@ test.describe('Activity rules', () => {
         await expect(page.getByTestId('activity-rule')).toHaveCount(1)
 
         const suggestions = await getSuggestions(page, mockState.organization.id)
-        expect(suggestions.map((suggestion) => suggestion.ruleName)).toEqual(['Reading'])
+        expect(suggestions.map((suggestion) => suggestion.description)).toEqual(['Reading'])
     })
 
     test('builds a rule from chips in the time entry first layout', async ({ page, mockState }) => {

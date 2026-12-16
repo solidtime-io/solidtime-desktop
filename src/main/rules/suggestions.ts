@@ -24,7 +24,6 @@ import { compileMatcher, type MatchableActivity, type RuleConditions } from './m
 
 export interface SuggestionRule extends RuleConditions {
     id: number
-    name: string
     priority: number
     projectId: string | null
     taskId: string | null
@@ -40,7 +39,6 @@ export interface RuleSuggestion {
     /** Stable for a given rule and block start */
     id: string
     ruleId: number
-    ruleName: string
     start: string // ISO 8601 UTC
     end: string // ISO 8601 UTC
     /** Time the matching windows were actually focused, excluding bridged gaps */
@@ -191,7 +189,6 @@ export function computeRuleSuggestions(input: ComputeSuggestionsInput): RuleSugg
                 suggestions.push({
                     id: `${rule.id}:${part.start}`,
                     ruleId: rule.id,
-                    ruleName: rule.name,
                     start: new Date(part.start).toISOString(),
                     end: new Date(part.end).toISOString(),
                     activeSeconds: Math.round(activeMs / 1000),

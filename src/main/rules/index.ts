@@ -29,7 +29,6 @@ const RANGE_PADDING_MS = 6 * 60 * 60 * 1000
 const MAX_THRESHOLD_MINUTES = 8 * 60
 
 export interface ActivityRuleInput {
-    name: string
     enabled: boolean
     priority: number
     appPattern: string | null
@@ -75,7 +74,6 @@ function emptyToNull(value: string | null | undefined): string | null {
 
 export function sanitizeRuleInput(input: ActivityRuleInput) {
     return {
-        name: input.name.trim(),
         enabled: Boolean(input.enabled),
         priority: Math.floor(Number(input.priority) || 0),
         appPattern: emptyToNull(input.appPattern),
@@ -95,9 +93,6 @@ export function sanitizeRuleInput(input: ActivityRuleInput) {
 }
 
 export function validateRuleInput(input: ActivityRuleInput): string | null {
-    if (!input.name || input.name.trim().length === 0) {
-        return 'Rule name is required'
-    }
     if (!input.organizationId) {
         return 'Organization is required'
     }
@@ -129,7 +124,6 @@ export function validateRuleInput(input: ActivityRuleInput): string | null {
 function toSuggestionRule(rule: ActivityRule): SuggestionRule {
     return {
         id: rule.id,
-        name: rule.name,
         priority: rule.priority,
         appPattern: rule.appPattern,
         appMatch: rule.appMatch,

@@ -145,7 +145,6 @@ async function refreshRules() {
 
 function toInput(rule: ActivityRule): ActivityRuleInput {
     return {
-        name: rule.name,
         enabled: rule.enabled,
         priority: rule.priority,
         appPattern: rule.appPattern,
@@ -171,7 +170,6 @@ const editorError = ref<string | null>(null)
 const saving = ref(false)
 
 const emptyForm = () => ({
-    name: '',
     appPattern: '',
     appMatch: 'equals' as RuleMatchType,
     titlePattern: '',
@@ -227,16 +225,6 @@ const billableModel = computed({
     set: (value: string) => (form.billable = value === 'true'),
 })
 
-// Shown as the rule's name in places that still need one (stored, suggestion hints)
-const derivedName = computed(
-    () =>
-        form.description.trim() ||
-        [form.appPattern, form.urlPattern, form.titlePattern]
-            .map((pattern) => pattern.trim())
-            .filter(Boolean)
-            .join(' · ')
-)
-
 // Set while openEditor fills the form, so loading a rule doesn't count as a change
 let fillingForm = false
 
@@ -262,7 +250,6 @@ function openEditor(rule: ActivityRule | null, prefill: RuleEditorPrefill = {}) 
         form,
         rule
             ? {
-                  name: rule.name,
                   appPattern: rule.appPattern ?? '',
                   appMatch: rule.appMatch,
                   titlePattern: rule.titlePattern ?? '',
@@ -297,7 +284,6 @@ const formInput = computed<ActivityRuleInput | null>(() => {
     if (!organizationId) return null
     const nextPriority = Math.max(-1, ...rules.value.map((rule) => rule.priority)) + 1
     return {
-        name: derivedName.value,
         enabled: form.enabled,
         priority: editingRule.value?.priority ?? nextPriority,
         appPattern: form.appPattern || null,
@@ -326,7 +312,8 @@ const previewQuery = useQuery({
     placeholderData: (previous) => previous,
     queryFn: async () => {
         const response = await window.electronAPI.previewActivityRule(
-            { ...debouncedInput.value!, name: debouncedInput.value!.name || 'Preview' },
+            // A plain copy: the debounced ref makes it reactive, which IPC can't clone
+            { ...debouncedInput.value! },
             dayjs().subtract(PREVIEW_DAYS, 'days').utc().format(),
             dayjs().utc().format()
         )
