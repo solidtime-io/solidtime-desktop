@@ -1,7 +1,22 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/electron-test'
+import { createUser } from '../mocks/data'
 
 const MINUTE = 60_000
+
+/** Minutes since midnight in the mock user's timezone, which the calendar splits days in */
+function minutesSinceMidnight(now: number): number {
+    const [hours, minutes] = new Intl.DateTimeFormat('en-GB', {
+        timeZone: createUser().timezone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    })
+        .format(now)
+        .split(':')
+        .map(Number)
+    return hours! * 60 + minutes!
+}
 
 /** Seeds recorded window activity: [startMinutesAgo, endMinutesAgo, app, title, url?] */
 async function seedActivity(
@@ -9,11 +24,18 @@ async function seedActivity(
     rows: [number, number, string, string, string?][]
 ): Promise<void> {
     const now = Date.now()
+    // Activity across midnight is split in the calendar into blocks too short for their
+    // buttons, so it's moved back to end just before midnight then
+    const sinceMidnight = minutesSinceMidnight(now)
+    const earliest = Math.max(...rows.map(([startAgo]) => startAgo))
+    const latest = Math.min(...rows.map(([, endAgo]) => endAgo))
+    const shift =
+        earliest > sinceMidnight && latest < sinceMidnight ? sinceMidnight + 5 - latest : 0
     await page.evaluate(
         (activities) => window.electron.ipcRenderer.invoke('e2eInsertWindowActivities', activities),
         rows.map(([startAgo, endAgo, appName, windowTitle, url]) => {
-            const start = now - startAgo * MINUTE
-            const end = now - endAgo * MINUTE
+            const start = now - (startAgo + shift) * MINUTE
+            const end = now - (endAgo + shift) * MINUTE
             return {
                 timestamp: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
