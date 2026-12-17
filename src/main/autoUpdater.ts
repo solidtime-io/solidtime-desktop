@@ -9,6 +9,11 @@ import { getAppSettings, type UpdateChannel } from './settings'
 let updaterLifecycleLoggingRegistered = false
 let channelSettingApplied: Promise<void> = Promise.resolve()
 let readyUpdateAutoInstalls: boolean | null = null
+// electron-updater resets its own once-only flag when a repeated
+// quitAndInstall() is ignored, so a third call would start a second installer.
+// Only the first request goes through until an updater error. Module-level so
+// it also holds if createWindow() registers the listeners again.
+let installRequested = false
 
 const GITHUB_OWNER = 'solidtime-io'
 const GITHUB_REPO = 'solidtime-desktop'
@@ -206,15 +211,22 @@ export function registerAutoUpdateListeners(mainWindow: Electron.BrowserWindow) 
     })
 
     updater.addListener('error', (error) => {
+        installRequested = false
         log.error(`[updater] error: ${error.message}`)
         mainWindow.webContents.send('updateError', error.message)
     })
 
     ipcMain.on('installUpdate', () => {
+        if (installRequested) {
+            log.info(`[updater] installUpdate IPC ignored, install already requested`)
+            return
+        }
+        installRequested = true
         log.info(`[updater] installUpdate IPC received, calling quitAndInstall()`)
         try {
             updater.quitAndInstall()
         } catch (error) {
+            installRequested = false
             const message = error instanceof Error ? error.message : String(error)
             log.error(`[updater] quitAndInstall() threw: ${message}`)
             mainWindow.webContents.send('updateError', message)

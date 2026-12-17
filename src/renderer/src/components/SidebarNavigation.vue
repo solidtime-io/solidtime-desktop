@@ -11,6 +11,7 @@ import { computed } from 'vue'
 import {
     Button,
     PrimaryButton,
+    LoadingSpinner,
     TooltipProvider,
     Tooltip,
     TooltipTrigger,
@@ -19,7 +20,13 @@ import {
     PopoverTrigger,
     PopoverContent,
 } from '@solidtime/ui'
-import { updateInstallsAutomatically, updateReady, updateVersion } from '../utils/appUpdate.ts'
+import {
+    installingUpdate,
+    installUpdate,
+    updateInstallsAutomatically,
+    updateReady,
+    updateVersion,
+} from '../utils/appUpdate.ts'
 import { autoInstallUpdatesEnabled } from '../utils/settings.ts'
 
 const router = useRouter()
@@ -64,10 +71,6 @@ function navigateTo(path: string, event?: MouseEvent) {
     if (event?.detail && event.currentTarget instanceof HTMLElement) {
         event.currentTarget.blur()
     }
-}
-
-function installUpdate() {
-    window.electronAPI.installUpdate()
 }
 
 const updateInstallMessage = computed(() =>
@@ -129,8 +132,12 @@ const updatePreferenceChanged = computed(
                             Your new preference applies to future updates.
                         </span>
                     </p>
-                    <PrimaryButton class="w-full justify-center" @click="installUpdate">
-                        Restart & Update
+                    <PrimaryButton
+                        class="w-full justify-center"
+                        :disabled="installingUpdate"
+                        @click="installUpdate">
+                        <LoadingSpinner v-if="installingUpdate"></LoadingSpinner>
+                        {{ installingUpdate ? 'Restarting...' : 'Restart & Update' }}
                     </PrimaryButton>
                 </PopoverContent>
             </Popover>

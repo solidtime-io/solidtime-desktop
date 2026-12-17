@@ -32,7 +32,13 @@ import {
     autoInstallUpdatesEnabled,
     activityRetentionDays,
 } from '../utils/settings.ts'
-import { updateInstallsAutomatically, updateReady, updateVersion } from '../utils/appUpdate.ts'
+import {
+    installingUpdate,
+    installUpdate,
+    updateInstallsAutomatically,
+    updateReady,
+    updateVersion,
+} from '../utils/appUpdate.ts'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getMe } from '../utils/me'
 import {
@@ -189,10 +195,6 @@ function onLogoutClick() {
 }
 
 let checkingForUpdateTimeout: ReturnType<typeof setTimeout> | null = null
-
-function installUpdate() {
-    window.electronAPI.installUpdate()
-}
 
 // Manual version selection (including downgrades)
 type ReleaseInfo = { version: string; tag: string; prerelease: boolean; publishedAt: string }
@@ -628,8 +630,16 @@ watch(activityTrackingEnabled, (enabled) => {
                         </span>
                     </div>
                     <div class="flex items-center gap-4">
-                        <PrimaryButton v-if="updateReady" @click="installUpdate">
-                            Restart & Update
+                        <PrimaryButton
+                            v-if="updateReady"
+                            :disabled="installingUpdate"
+                            @click="installUpdate">
+                            <div class="flex items-center">
+                                <LoadingSpinner v-if="installingUpdate"></LoadingSpinner>
+                                <span>{{
+                                    installingUpdate ? 'Restarting...' : 'Restart & Update'
+                                }}</span>
+                            </div>
                         </PrimaryButton>
                         <SecondaryButton
                             v-else
