@@ -136,8 +136,12 @@ const updatePreferenceChanged = computed(
                         class="w-full justify-center"
                         :disabled="installingUpdate"
                         @click="installUpdate">
-                        <LoadingSpinner v-if="installingUpdate"></LoadingSpinner>
-                        {{ installingUpdate ? 'Restarting...' : 'Restart & Update' }}
+                        <div class="flex items-center">
+                            <LoadingSpinner v-if="installingUpdate"></LoadingSpinner>
+                            <span>{{
+                                installingUpdate ? 'Restarting...' : 'Restart & Update'
+                            }}</span>
+                        </div>
                     </PrimaryButton>
                 </PopoverContent>
             </Popover>
