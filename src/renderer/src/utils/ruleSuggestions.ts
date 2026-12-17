@@ -5,6 +5,7 @@ import { currentMembershipId, useMyMemberships } from './myMemberships.ts'
 import { activityTrackingEnabled } from './settings.ts'
 import { dayjs } from './dayjs.ts'
 import type { RuleSuggestion } from '../../../preload/interface'
+import type { CalendarSuggestion } from '@solidtime/ui'
 
 export const RULE_SUGGESTIONS_QUERY_KEY = 'ruleSuggestions'
 
@@ -120,7 +121,7 @@ export function useRuleSuggestions(range: Ref<{ start: string; end: string }>) {
         suggestion: RuleSuggestion,
         overrides: Partial<
             Pick<RuleSuggestion, 'description' | 'projectId' | 'taskId' | 'billable'>
-        > = {}
+        > & { tags?: string[] } = {}
     ) {
         if (!currentOrganizationId.value || !currentMembershipId.value) {
             throw new Error('No organization or member selected')
@@ -141,7 +142,7 @@ export function useRuleSuggestions(range: Ref<{ start: string; end: string }>) {
                     description: merged.description || null,
                     billable: merged.billable,
                     type: 'work',
-                    tags: null,
+                    tags: overrides.tags?.length ? overrides.tags : null,
                 },
                 { params: { organization: currentOrganizationId.value } }
             )
@@ -186,5 +187,25 @@ export function useRuleSuggestions(range: Ref<{ start: string; end: string }>) {
         isLoading: computed(() => suggestionsQuery.isLoading.value),
         accept,
         dismiss,
+    }
+}
+
+/** A rule suggestion as the calendar and time entry list show it. */
+export function toCalendarSuggestion(
+    suggestion: RuleSuggestion,
+    projects: { id: string; name: string; color: string }[] | undefined
+): CalendarSuggestion {
+    const project = projects?.find((candidate) => candidate.id === suggestion.projectId)
+    return {
+        id: suggestion.id,
+        start: suggestion.start,
+        end: suggestion.end,
+        description: suggestion.description,
+        projectName: project?.name ?? null,
+        projectColor: project?.color ?? null,
+        projectId: suggestion.projectId,
+        taskId: suggestion.taskId,
+        billable: suggestion.billable,
+        hint: suggestion.evidence.join(' · ') || null,
     }
 }
