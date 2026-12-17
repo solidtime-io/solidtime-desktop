@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useInfiniteQuery } from '@tanstack/vue-query'
-import { type Component, computed, onMounted, ref, watch, watchEffect } from 'vue'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
+import { type Component, computed, onActivated, onMounted, ref, watch, watchEffect } from 'vue'
 
 import {
     TimeEntryGroupedTable,
@@ -59,6 +59,14 @@ import { groupSimilarTimeEntriesSetting } from '../utils/timeEntryGrouping.ts'
 import { useBreaksEnabled } from '../utils/organization.ts'
 import { useRouter } from 'vue-router'
 import { useStorage } from '@vueuse/core'
+import type { CalendarSuggestion } from '@solidtime/ui'
+import { useActivityPeriods, type ActivityPeriodRange } from '../utils/activityPeriods.ts'
+import type { Dayjs } from 'dayjs'
+import {
+    invalidateRuleSuggestions,
+    toCalendarSuggestion,
+    useRuleSuggestions,
+} from '../utils/ruleSuggestions.ts'
 
 // Same as the ui package's TimeTrackerMode, which is not exported from its index
 type TimeTrackerMode = 'project' | 'simple'
@@ -154,6 +162,62 @@ const { data: tasksResponse } = useTasksQuery()
 const tasks = computed(() => tasksResponse.value?.data)
 const { data: tagsResponse } = useTagsQuery()
 const tags = computed(() => tagsResponse.value?.data)
+
+// Activity rule suggestions of the last week, shown at the top of their day
+const SUGGESTION_DAYS = 7
+const suggestionRange = computed(() => ({
+    start: dayjs()
+        .subtract(SUGGESTION_DAYS - 1, 'days')
+        .startOf('day')
+        .utc()
+        .format(),
+    end: dayjs().endOf('day').utc().format(),
+}))
+const {
+    suggestions: ruleSuggestions,
+    accept: acceptRuleSuggestion,
+    dismiss: dismissRuleSuggestion,
+} = useRuleSuggestions(suggestionRange)
+const listSuggestions = computed(() =>
+    ruleSuggestions.value.map((suggestion) => toCalendarSuggestion(suggestion, projects.value))
+)
+
+// The time view stays mounted in the background; catch up on new activity and rule changes
+const suggestionQueryClient = useQueryClient()
+onActivated(() => invalidateRuleSuggestions(suggestionQueryClient))
+
+// Recorded activity for the day calendar in the suggestions modal
+const suggestionCalendarRange = ref<ActivityPeriodRange | null>(null)
+const suggestionActivityPeriods = useActivityPeriods(suggestionCalendarRange)
+function onSuggestionDatesChange(payload: { start: Dayjs; end: Dayjs; slotMinutes: number }) {
+    suggestionCalendarRange.value = {
+        start: payload.start.toISOString(),
+        end: payload.end.toISOString(),
+        slotMinutes: payload.slotMinutes,
+    }
+}
+
+const suggestionError = ref<string | null>(null)
+async function onSuggestion(action: 'add' | 'dismiss', listSuggestion: CalendarSuggestion) {
+    const suggestion = ruleSuggestions.value.find((candidate) => candidate.id === listSuggestion.id)
+    if (!suggestion) return
+    suggestionError.value = null
+    try {
+        await (action === 'add'
+            ? // The list's modal lets description, project, tags and billable be edited before adding
+              acceptRuleSuggestion(suggestion, {
+                  description: listSuggestion.description,
+                  projectId: listSuggestion.projectId ?? null,
+                  taskId: listSuggestion.taskId ?? null,
+                  billable: listSuggestion.billable,
+                  tags: listSuggestion.tags,
+              })
+            : dismissRuleSuggestion(suggestion))
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        suggestionError.value = `Couldn't ${action} the suggestion: ${reason}`
+    }
+}
 
 const currentTimeEntryUpdateMutation = useCurrentTimeEntryUpdateMutation()
 const timeEntriesUpdate = useTimeEntriesUpdateMutation()
@@ -418,6 +482,12 @@ watch(isLoadMoreVisible, async (isVisible) => {
                     @submit="clearSelectionAndState"
                     @select-all="selectedTimeEntries = [...timeEntries]"
                     @unselect-all="selectedTimeEntries = []"></TimeEntryMassActionRow>
+                <div
+                    v-if="suggestionError"
+                    role="alert"
+                    class="px-4 py-1.5 text-xs text-red-600 dark:text-red-400">
+                    {{ suggestionError }}
+                </div>
                 <TimeEntryGroupedTable
                     v-if="timeEntries && projects && tasks && tags && clients"
                     v-model:selected="selectedTimeEntries"
@@ -450,7 +520,13 @@ watch(isLoadMoreVisible, async (isVisible) => {
                     :createTag
                     :fixInCalendar="goToCalendarDay"
                     :groupSimilarTimeEntries="groupSimilarTimeEntriesSetting"
-                    :timeEntries="timeEntries"></TimeEntryGroupedTable>
+                    :timeEntries="timeEntries"
+                    :suggestions="listSuggestions"
+                    :suggestionActivityPeriods="suggestionActivityPeriods"
+                    @suggestion-dates-change="onSuggestionDatesChange"
+                    @accept-suggestion="onSuggestion('add', $event)"
+                    @dismiss-suggestion="onSuggestion('dismiss', $event)">
+                </TimeEntryGroupedTable>
                 <div v-if="timeEntries && timeEntries.length === 0" class="text-center pt-12">
                     <ClockIcon class="w-8 text-icon-default inline pb-2"></ClockIcon>
                     <h3 class="text-text-primary font-semibold">No time entries found</h3>

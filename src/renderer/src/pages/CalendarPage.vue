@@ -29,10 +29,9 @@ import type {
     TimeEntry,
     TimeEntryResponse,
 } from '@solidtime/api'
-import type { ActivityPeriod, CalendarSuggestion } from '@solidtime/ui'
-import { useAppIcons } from '../utils/appIcons.ts'
-import { useRuleSuggestions } from '../utils/ruleSuggestions.ts'
-import { activityTrackingEnabled } from '../utils/settings.ts'
+import type { CalendarSuggestion } from '@solidtime/ui'
+import { useActivityPeriods } from '../utils/activityPeriods.ts'
+import { toCalendarSuggestion, useRuleSuggestions } from '../utils/ruleSuggestions.ts'
 import ActivityRulesSection from '../components/ActivityRulesSection.vue'
 import { prefillFromActivity } from '../utils/activityRuleEditor.ts'
 
@@ -63,21 +62,7 @@ const {
 } = useRuleSuggestions(suggestionRange)
 
 const calendarSuggestions = computed<CalendarSuggestion[]>(() =>
-    ruleSuggestions.value.map((suggestion) => {
-        const project = projects.value.find((candidate) => candidate.id === suggestion.projectId)
-        return {
-            id: suggestion.id,
-            start: suggestion.start,
-            end: suggestion.end,
-            description: suggestion.description,
-            projectName: project?.name ?? null,
-            projectColor: project?.color ?? null,
-            projectId: suggestion.projectId,
-            taskId: suggestion.taskId,
-            billable: suggestion.billable,
-            hint: suggestion.evidence.join(' · ') || null,
-        }
-    })
+    ruleSuggestions.value.map((suggestion) => toCalendarSuggestion(suggestion, projects.value))
 )
 
 function findRuleSuggestion(calendarSuggestion: CalendarSuggestion) {
@@ -285,92 +270,18 @@ function onRefresh() {
     })
 }
 
-// Fetch activity periods from the database (using actual view range, not expanded)
-const { data: activityPeriodsData } = useQuery<ActivityPeriod[]>({
-    queryKey: computed(() => [
-        'activityPeriods',
-        {
-            start: calendarStart.value?.toISOString(),
-            end: calendarEnd.value?.toISOString(),
-            slotMinutes: slotMinutes.value,
-        },
-    ]),
-    staleTime: 0,
-    enabled: enableCalendarQuery,
-    // Keep the stripe in step with suggestions, which also refresh every minute
-    refetchInterval: computed(() => (activityTrackingEnabled.value ? 60_000 : false)),
-    placeholderData: (previousData) => previousData,
-    queryFn: async () => {
-        try {
-            if (!calendarStart.value || !calendarEnd.value) {
-                return []
-            }
-
-            const start = dayjs(calendarStart.value).utc().format()
-            const end = dayjs(calendarEnd.value).utc().format()
-
-            // Call the IPC handler to get activity periods from the database
-            const result = await window.electron.ipcRenderer.invoke(
-                'getActivityPeriods',
-                start,
-                end,
-                slotMinutes.value
-            )
-
-            // Handle the new response format with success/data/error
-            // Data is sent as JSON string to avoid Electron's slow structured clone
-            if (result && result.success && result.data) {
-                return typeof result.data === 'string' ? JSON.parse(result.data) : result.data
-            }
-
-            if (result && result.error) {
-                console.error('Error fetching activity periods:', result.error)
-            }
-
-            return []
-        } catch (error) {
-            console.error('Failed to fetch activity periods:', error)
-            return []
-        }
-    },
-})
-
-const activityPeriods = computed<ActivityPeriod[]>(() => {
-    return activityPeriodsData.value || []
-})
-
-// Get unique app names from all activity periods for icon loading
-const uniqueAppNamesInPeriods = computed(() => {
-    const periods = activityPeriodsData.value || []
-    const appNames = new Set<string>()
-
-    periods.forEach((period) => {
-        if (period.windowActivities) {
-            period.windowActivities.forEach((activity) => {
-                appNames.add(activity.appName)
-            })
-        }
-    })
-
-    return Array.from(appNames)
-})
-
-// Load app icons efficiently - icons will be used by TimeEntryCalendar
-const { icons: activityIcons } = useAppIcons(uniqueAppNamesInPeriods)
-
-// Enrich activity periods with icons (shallow merge to avoid deep nesting in cache)
-const activityPeriodsWithIcons = computed<ActivityPeriod[]>(() => {
-    const periods = activityPeriods.value
-    const icons = activityIcons.value
-
-    return periods.map((period) => ({
-        ...period,
-        windowActivities: period.windowActivities?.map((activity) => ({
-            ...activity,
-            icon: icons[activity.appName] || null,
-        })),
-    }))
-})
+// Activity for the visible range (not expanded), once the calendar reports it
+const activityPeriodsWithIcons = useActivityPeriods(
+    computed(() =>
+        enableCalendarQuery.value && calendarStart.value && calendarEnd.value
+            ? {
+                  start: calendarStart.value.toISOString(),
+                  end: calendarEnd.value.toISOString(),
+                  slotMinutes: slotMinutes.value,
+              }
+            : null
+    )
+)
 </script>
 
 <template>
