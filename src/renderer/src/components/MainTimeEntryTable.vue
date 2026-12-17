@@ -318,7 +318,7 @@ watch(isLoadMoreVisible, async (isVisible) => {
 </script>
 
 <template>
-    <div class="h-[calc(100vh-40px)]">
+    <div class="h-[calc(100vh-44px)]">
         <div
             v-if="timeEntries && projects && tasks && tags && clients"
             class="flex flex-col h-full">

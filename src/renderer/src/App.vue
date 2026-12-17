@@ -228,7 +228,7 @@ async function retryMe() {
     <div class="flex h-screen">
         <div class="flex-1 flex flex-col">
             <div
-                class="h-10 w-full bg-background flex items-center"
+                class="h-11 w-full bg-background flex items-center"
                 :class="isMac ? 'justify-end pr-3' : 'justify-start pl-3'">
                 <div
                     v-if="isMac"

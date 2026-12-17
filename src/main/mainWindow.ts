@@ -34,7 +34,7 @@ export function initializeMainWindow(icon: string) {
     const mainWindow = new BrowserWindow({
         width: 800,
         minWidth: 400,
-        trafficLightPosition: { x: 14, y: 13 },
+        trafficLightPosition: { x: 14, y: 15 },
         minHeight: 400,
         height: 800,
         show: false,
