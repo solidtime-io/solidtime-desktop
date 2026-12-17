@@ -38,6 +38,17 @@ function defaultUpdateChannel(): UpdateChannel {
     }
 }
 
+/**
+ * The channel to save when none is stored yet: a beta build saves 'beta', so a later
+ * stable update (whose default is 'stable') keeps the user on the beta channel.
+ */
+export function updateChannelToPersist(
+    stored: string | null,
+    appVersion: string
+): UpdateChannel | null {
+    return stored === null && appVersion.includes('-') ? 'beta' : null
+}
+
 // Default settings
 export const DEFAULT_SETTINGS: AppSettings = {
     widgetActivated: true,
@@ -173,6 +184,11 @@ export async function getAppSettings(): Promise<AppSettings> {
             getSetting(SETTING_KEYS.AUTO_INSTALL_UPDATES_ENABLED),
             getSetting(SETTING_KEYS.ACTIVITY_RETENTION_DAYS),
         ])
+
+        const channelToPersist = updateChannelToPersist(updateChannel, app.getVersion())
+        if (channelToPersist) {
+            await setSetting(SETTING_KEYS.UPDATE_CHANNEL, channelToPersist)
+        }
 
         return {
             widgetActivated:
