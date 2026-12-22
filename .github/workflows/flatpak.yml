@@ -43,10 +43,12 @@ jobs:
 
             - name: 'Generate offline npm sources'
               # The generator in the flatpak-github-actions image predates the
-              # support for Electron 44 and later.
+              # support for Electron 44 and later, and its PYTHONPATH would win
+              # over the one installed here.
               env:
                   GENERATOR: git+https://github.com/flatpak/flatpak-builder-tools@9d86d336a39b9af38b86f114b6ce5820fe260f91#subdirectory=node
               run: |
+                  unset PYTHONPATH
                   python3 -m venv /tmp/generator
                   /tmp/generator/bin/pip install --quiet "$GENERATOR"
                   node build/flatpak/fill-lockfile.mjs
