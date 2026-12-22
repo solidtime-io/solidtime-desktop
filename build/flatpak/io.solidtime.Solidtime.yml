@@ -14,7 +14,7 @@ sdk: org.freedesktop.Sdk
 base: org.electronjs.Electron2.BaseApp
 base-version: '26.08'
 sdk-extensions:
-    - org.freedesktop.Sdk.Extension.node22
+    - org.freedesktop.Sdk.Extension.node24
 command: solidtime
 separate-locales: false
 finish-args:
@@ -24,9 +24,8 @@ finish-args:
     - --socket=wayland
     - --socket=fallback-x11
     - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
-    # Tray icon and notifications
+    # Tray icon
     - --talk-name=org.kde.StatusNotifierWatcher
-    - --talk-name=org.freedesktop.Notifications
     # Idle detection
     - --talk-name=org.freedesktop.ScreenSaver
     - --talk-name=org.gnome.Mutter.IdleMonitor
@@ -49,7 +48,7 @@ finish-args:
     # back to solidtime over DBus, on a name under the app ID.
     - --talk-name=org.kde.KWin
 build-options:
-    append-path: /usr/lib/sdk/node22/bin
+    append-path: /usr/lib/sdk/node24/bin
 modules:
     - name: solidtime
       buildsystem: simple
