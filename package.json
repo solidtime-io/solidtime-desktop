@@ -23,7 +23,7 @@
         "dev:local": "SOLIDTIME_DIR=../solidtime electron-vite dev",
         "build:local": "SOLIDTIME_DIR=../solidtime npm run typecheck && SOLIDTIME_DIR=../solidtime electron-vite build",
         "build": "npm run typecheck && electron-vite build",
-        "postinstall": "electron-builder install-app-deps",
+        "postinstall": "install-electron",
         "build:unpack": "npm run build && electron-builder --dir",
         "build:win": "npm run build && electron-builder --win",
         "build:mac": "npm run build && electron-builder --mac",
@@ -50,7 +50,7 @@
         "@solidtime/api": "^0.0.8",
         "@solidtime/composables": "^0.0.2",
         "@solidtime/ui": "^0.0.28",
-        "better-sqlite3": "^12.9.0",
+        "better-sqlite3": "^13.2.0",
         "dbus-next": "^0.10.2",
         "drizzle-orm": "^0.45.2",
         "electron-updater": "^6.6.2",
@@ -71,7 +71,7 @@
         "@tanstack/query-persist-client-core": "^5.51.5",
         "@tanstack/vue-query": "^5.80.7",
         "@tanstack/vue-query-devtools": "^6.1.16",
-        "@types/node": "^20.14.8",
+        "@types/node": "^24.19.5",
         "@vitejs/plugin-vue": "^6.0.6",
         "@vue/eslint-config-prettier": "^9.0.0",
         "@vue/eslint-config-typescript": "^13.0.0",
@@ -81,7 +81,7 @@
         "autoprefixer": "^10.4.19",
         "dayjs": "^1.11.11",
         "drizzle-kit": "^0.31.10",
-        "electron": "^41.2.0",
+        "electron": "^45.7.0",
         "electron-builder": "^26.18.1",
         "electron-builder-notarize": "^1.5.2",
         "electron-devtools-installer": "^4.0.0",
@@ -103,6 +103,9 @@
     "overrides": {
         "@esbuild-kit/core-utils": {
             "esbuild": "^0.25.0"
+        },
+        "dbus-next": {
+            "xml2js": "^0.6.2"
         }
     },
     "optionalDependencies": {

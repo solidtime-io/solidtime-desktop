@@ -11,6 +11,11 @@ files:
     - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
     # Offline npm cache of the Flatpak build (build/flatpak)
     - '!flatpak-node/**'
+    # It ships prebuilt binaries for every platform; keep the one we package on
+    - '!node_modules/better-sqlite3/{deps,src}/**'
+    - '!node_modules/better-sqlite3/prebuilds/!(${platform}-${arch}).node'
+    # Optional in dbus-next, which uses a plain socket without it
+    - '!node_modules/usocket/**'
 asarUnpack:
     - resources/**
     - node_modules/@miniben90/**
@@ -97,6 +102,7 @@ rpm:
         - _build_id_links none
 appImage:
     artifactName: ${name}.${ext}
-npmRebuild: true
+# All native modules ship prebuilt Node-API binaries
+npmRebuild: false
 publish:
     provider: github
