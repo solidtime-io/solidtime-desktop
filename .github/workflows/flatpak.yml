@@ -45,7 +45,7 @@ jobs:
               # The flatpak-github-actions image ships flatpak-node-generator.
               run: |
                   node build/flatpak/fill-lockfile.mjs
-                  flatpak-node-generator npm package-lock.json --electron-node-headers \
+                  flatpak-node-generator npm package-lock.json \
                       -o build/flatpak/generated-sources.json
 
             - name: 'Install flatpak-builder-lint'
