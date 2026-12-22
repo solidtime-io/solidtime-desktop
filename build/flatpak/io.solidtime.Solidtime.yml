@@ -82,7 +82,7 @@ modules:
           - install -Dm755 solidtime.sh /app/bin/solidtime
           - install -Dm644 build/flatpak/io.solidtime.Solidtime.desktop -t /app/share/applications
           - install -Dm644 build/flatpak/io.solidtime.Solidtime.metainfo.xml -t /app/share/metainfo
-          - install -Dm644 resources/linux_icon.png /app/share/icons/hicolor/256x256/apps/io.solidtime.Solidtime.png
+          - install -Dm644 build/flatpak/io.solidtime.Solidtime.svg -t /app/share/icons/hicolor/scalable/apps
       sources:
           - type: dir
             path: ../..
