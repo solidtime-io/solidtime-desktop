@@ -16,4 +16,4 @@ test-results/
 # Flatpak test builds
 .flatpak-build/
 .flatpak-builder/
-build/flatpak/io.solidtime.Solidtime.local.yml
+build/flatpak/generated-sources.json
