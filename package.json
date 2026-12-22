@@ -103,6 +103,9 @@
     "overrides": {
         "@esbuild-kit/core-utils": {
             "esbuild": "^0.25.0"
+        },
+        "dbus-next": {
+            "xml2js": "^0.6.2"
         }
     },
     "optionalDependencies": {
